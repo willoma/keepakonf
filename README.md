@@ -32,7 +32,7 @@ dconf:
   /org/gnome/desktop/interface/clock-format: "24h"
 ```
 
-*The exact schema is still under design — this sketch is illustrative.* Notably, partial edits are meant to be format-aware (JSON, YAML, INI, plain line presence) rather than text patching.
+*The exact schema is still under design — this sketch is illustrative.* Notably, partial edits are meant to be format-aware (JSON, YAML, INI, plain line presence) rather than text patching. A **cookbook** mechanism — named, parameterized units of configuration a manifest can import — is part of the design space ([ticket](https://github.com/willoma/keepakonf/issues/10)); sharing cookbooks is planned for later.
 
 ## Roadmap
 
