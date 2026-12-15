@@ -35,6 +35,10 @@ _Avoid_: divergence, inconsistency
 The mechanism keepakonf uses to apply one kind of resource — e.g. a package-manager backend (pacman, apt) or a settings backend (dconf).
 _Avoid_: provider, driver, module
 
+**Cookbook**:
+A named, documented, parameterized unit of **Expected configuration** that a manifest pulls in instead of spelling out every primitive.
+_Avoid_: recipe, module, plugin
+
 **Conditional directive**:
 A manifest construct that applies parts of the **Expected configuration** only when conditions match — hostname in v1, designed to extend.
 _Avoid_: selector, filter
