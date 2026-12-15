@@ -8,6 +8,10 @@ Vocabulary for keepakonf, a tool that applies a user-declared **Expected configu
 The user-declared description of how a system should be configured — packages, files and settings — that keepakonf compares the live system against.
 _Avoid_: desired state
 
+**Directive**:
+A single declaration in a manifest — the unit of the **Expected configuration**. Directives have types: package, file, dconf, `fields`/`lines`/`block` partial edits, `import`, recipe use, **Conditional directive**.
+_Avoid_: task, module, statement, command
+
 **Config source**:
 Where an **Expected configuration** lives — a directory or a git repository handed to keepakonf.
 _Avoid_: config repo, profile
@@ -44,5 +48,5 @@ A named collection of **Recipes** — the unit of namespacing and, later, of sha
 _Avoid_: library, pack
 
 **Conditional directive**:
-A manifest construct that applies parts of the **Expected configuration** only when conditions match — hostname in v1, designed to extend.
+A **Directive** that applies parts of the **Expected configuration** only when conditions match — hostname in v1, designed to extend.
 _Avoid_: selector, filter
