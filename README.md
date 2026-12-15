@@ -1,0 +1,39 @@
+# keepakonf
+
+> **Status: early design.** Nothing here is implemented yet — this README describes intent. The specification is being worked out ticket by ticket under the [wayfinder map](https://github.com/willoma/keepakonf/issues/1).
+
+keepakonf ensures that the expected configuration is applied to your Linux system. You describe your system in YAML — packages, files in `/etc`, dotfiles, dconf settings — and keepakonf applies it, then can verify the system still matches.
+
+## Principles
+
+- **One binary.** keepakonf is a single precompiled Rust binary. On a fresh distribution, download it and run it against a config directory or a git repository — nothing else to install.
+- **No symlinks.** Managed files are placed as real files. That's what makes *drift* — any modification made outside keepakonf — detectable, by comparing the expected configuration against the live system.
+- **System and user, one tool.** System-wide configuration (packages, `/etc`) and per-user configuration (dotfiles, dconf) are applied together; keepakonf elevates internally for the parts that need root.
+- **Manages only what you declare.** keepakonf never prunes files or packages it doesn't know about.
+- **Personal, not enterprise.** keepakonf is for individuals managing their own machines — not fleets, not servers. Ease of use is the point: existing tools (Nix, Ansible, chezmoi, cfgd…) each cover part of this ground, and none make all of it simple.
+
+## What a configuration looks like (sketch)
+
+One directory — e.g. `~/.config/keepakonf` — holding a main YAML file (with `import` directives if you want to split it into a tree), plus the contents of files keepakonf should place verbatim:
+
+```yaml
+packages:
+  - htop
+  - ripgrep
+
+files:
+  ~/.config/git/config:
+    source: files/gitconfig        # full copy from the config directory
+  /etc/hosts:
+    ensure:
+      - "127.0.0.1 mymachine"      # partial edit: line presence
+
+dconf:
+  /org/gnome/desktop/interface/clock-format: "24h"
+```
+
+*The exact schema is still under design — this sketch is illustrative.* Notably, partial edits are meant to be format-aware (JSON, YAML, INI, plain line presence) rather than text patching.
+
+## Roadmap
+
+Planned beyond v1: a daemon mode with drift notifications, Flatpak/Snap/AppImage sources, KDE and other settings backends, hardware-based conditionals, secrets handling, and a UI. See the map's *Not yet specified* section.
