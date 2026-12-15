@@ -36,4 +36,4 @@ dconf:
 
 ## Roadmap
 
-Planned beyond v1: a daemon mode with drift notifications, Flatpak/Snap/AppImage sources, KDE and other settings backends, hardware-based conditionals, secrets handling, and a UI. See the map's *Not yet specified* section.
+Planned beyond v1: additional faces in the same binary (TUI, then GUI), drift notifications, Flatpak/Snap/AppImage sources, KDE and other settings backends, hardware-based conditionals, secrets handling, and cookbook sharing. See the map's *Not yet specified* section.
