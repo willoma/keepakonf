@@ -50,3 +50,7 @@ _Avoid_: library, pack
 **Conditional directive**:
 A **Directive** that applies parts of the **Expected configuration** only when conditions match — hostname in v1, designed to extend.
 _Avoid_: selector, filter
+
+**Residue**:
+Managed content left on the system after its **Directive** is removed from the **Expected configuration** — invisible to keepakonf, which never reads undeclared paths.
+_Avoid_: leftovers, orphans, stale state
