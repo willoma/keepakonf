@@ -54,3 +54,11 @@ _Avoid_: selector, filter
 **Residue**:
 Managed content left on the system after its **Directive** is removed from the **Expected configuration** — invisible to keepakonf, which never reads undeclared paths.
 _Avoid_: leftovers, orphans, stale state
+
+**System helper**:
+The short-lived privileged process that performs **System scope** work — the same binary re-executed as root through an **Elevation front-end**, living for one run.
+_Avoid_: daemon, agent, privileged service
+
+**Elevation front-end**:
+An external tool keepakonf invokes to spawn the **System helper** as root — `pkexec`, `sudo`, `doas` or `run0`, probed in that order.
+_Avoid_: privilege escalation tool
