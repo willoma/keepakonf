@@ -14,25 +14,23 @@ keepakonf ensures that the expected configuration is applied to your Linux syste
 
 ## What a configuration looks like (sketch)
 
-One directory — e.g. `~/.config/keepakonf` — holding a main YAML file (with `import` directives if you want to split it into a tree), plus the contents of files keepakonf should place verbatim:
+One directory — `~/.config/keepakonf` — holding `keepakonf.yaml` (tool settings), one YAML file per *group*, plus payload files in subdirectories:
 
 ```yaml
-packages:
-  - htop
-  - ripgrep
-
-files:
-  ~/.config/git/config:
+# base.yaml — a group
+description: Base packages and git setup
+directives:
+  - type: package
+    name: [htop, ripgrep]
+  - type: file
+    path: .config/git/config       # relative paths live in the user's home
     source: files/gitconfig        # full copy from the config directory
-  /etc/hosts:
-    ensure:
-      - "127.0.0.1 mymachine"      # partial edit: line presence
-
-dconf:
-  /org/gnome/desktop/interface/clock-format: "24h"
+    when: {hostname: mymachine}
+  - type: dconf
+    /org/gnome/desktop/interface/clock-format: "24h"
 ```
 
-*The exact schema is still under design — this sketch is illustrative.* Notably, partial edits are meant to be format-aware (JSON, YAML, INI, plain line presence) rather than text patching. **Recipes** — named, parameterized units of configuration, grouped in **cookbooks** that a manifest can import from — are part of the design space ([ticket](https://github.com/willoma/keepakonf/issues/10)); sharing cookbooks is planned for later.
+*The schema envelope is settled — one file per group, `type:`-discriminated directives, `when` conditions, `depends` ordering — but each directive's arguments are being specified ticket by ticket; this sketch is illustrative.* Notably, partial edits are meant to be format-aware (JSON, YAML, INI, plain line presence) rather than text patching. Fetching groups from remote sources is a planned direction ([ticket](https://github.com/willoma/keepakonf/issues/10)), deferred — for now, sharing a group means copying its file.
 
 ## Roadmap
 

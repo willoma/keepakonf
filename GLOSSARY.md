@@ -9,11 +9,23 @@ The user-declared description of how a system should be configured — packages,
 _Avoid_: desired state
 
 **Directive**:
-A single declaration in a manifest — the unit of the **Expected configuration**. Directives have types: package, file, dconf, `fields`/`lines`/`block` partial edits, `import`, recipe use, **Conditional directive**.
+A single declaration inside a **Group** — the unit of the **Expected configuration**: a `type` field discriminates it, the remaining keys are that type's arguments.
 _Avoid_: task, module, statement, command
 
+**Argument**:
+A named parameter a **Directive** accepts — set on the directive itself or inherited from a wider default scope: a **Group**'s top-level keys, or `defaults:` in `keepakonf.yaml`. Inner scopes win; the same bindings will serve templated values and recipe arguments.
+_Avoid_: parameter, variable, flag
+
+**Group**:
+A named unit of **Expected configuration** — the selectable unit of application and the unit of reporting. In the **Config directory**, one top-level YAML file is one group; the file stem is its name.
+_Avoid_: section, profile
+
+**Config directory**:
+The single directory keepakonf loads the **Expected configuration** from — `keepakonf` inside the XDG config home of the account keepakonf runs as (`~/.config/keepakonf` for a normal user). It holds `keepakonf.yaml` (required tool settings) plus one top-level YAML file per **Group**; everything else lives in subdirectories. `init` creates it, optionally by cloning a **Config source**; `check` and `apply` read it as a plain directory and never touch its git metadata.
+_Avoid_: profile, source dir
+
 **Config source**:
-Where an **Expected configuration** lives — a directory or a git repository handed to keepakonf.
+The git repository a **Config directory** was cloned from — the URL handed to `init`, recorded as the clone's `origin`. A directory created fresh by `init` has no source until a remote is added.
 _Avoid_: config repo, profile
 
 **Scope**:
@@ -39,16 +51,8 @@ _Avoid_: divergence, inconsistency
 The mechanism keepakonf uses to apply one kind of resource — e.g. a package-manager backend (pacman, apt) or a settings backend (dconf).
 _Avoid_: provider, driver, module
 
-**Recipe**:
-A named, documented, parameterized unit of **Expected configuration**, imported into a manifest from a **Cookbook** instead of spelling out every primitive.
-_Avoid_: module, plugin
-
-**Cookbook**:
-A named collection of **Recipes** — the unit of namespacing and, later, of sharing.
-_Avoid_: library, pack
-
 **Conditional directive**:
-A **Directive** that applies parts of the **Expected configuration** only when conditions match — hostname in v1, designed to extend.
+A **Directive** or **Group** carrying a `when` condition — it applies only when the condition matches; hostname in v1, designed to extend.
 _Avoid_: selector, filter
 
 **Residue**:

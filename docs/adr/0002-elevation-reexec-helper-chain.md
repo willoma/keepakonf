@@ -14,5 +14,5 @@ A process cannot raise its own privileges, so system-scope work runs in a short-
 
 - The first successful pkexec elevation opportunistically installs a named `.policy` action, giving descriptive prompts and `_keep` credential caching (~5 min) that pkexec's default `auth_admin` lacks; writing it is best-effort.
 - Elevation failure degrades: user scope proceeds, system scope reports *not applied: elevation unavailable* with the manual command, and non-interactive runs probe rather than hang.
-- `sudo keepakonf` works without double-elevation: the chain is skipped, the helper spawns directly, and user scope runs as the recorded invoker uid.
+- `sudo keepakonf` works without double-elevation: the chain is skipped and the helper spawns directly. User scope follows the effective uid — under sudo that is root (see ADR-0003).
 - The helper protocol stays transport-agnostic — a future service replaces stdio with D-Bus or a socket, not the message set.
