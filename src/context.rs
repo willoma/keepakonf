@@ -2,13 +2,14 @@ use std::fs;
 use std::path::Path;
 
 /// Injected context variables — testable by `when` conditions and shown by
-/// `keepakonf info`. Gathered fresh at every run.
+/// `keepakonf context`. Gathered fresh at every run.
 pub struct Context {
     pub hostname: String,
-    pub distribution: String,
+    /// The distribution name (os-release `ID`, e.g. `arch`, `debian`).
+    pub distrib: String,
     /// Space-separated distribution family (os-release `ID_LIKE`, e.g.
     /// `arch` on CachyOS) — the fallback key for distribution-keyed matching.
-    pub distribution_family: String,
+    pub family: String,
     pub codename: String,
     pub confdir: String,
 }
@@ -20,8 +21,8 @@ const UNKNOWN: &str = "unknown";
 pub fn gather() -> Context {
     Context {
         hostname: hostname(),
-        distribution: os_release("ID"),
-        distribution_family: os_release("ID_LIKE"),
+        distrib: os_release("ID"),
+        family: os_release("ID_LIKE"),
         codename: os_release("VERSION_CODENAME"),
         confdir: confdir(),
     }

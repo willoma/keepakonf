@@ -44,8 +44,8 @@ pub enum Commands {
         url: Option<String>,
     },
 
-    /// Print context information and exit
-    Info,
+    /// Print the injected context vars and exit
+    Context,
 }
 
 /// Entry point for the CLI face. Returns the process exit code:
@@ -67,11 +67,11 @@ where
         }
         Some(Commands::Init { .. }) => not_implemented("init"),
         Some(Commands::Sync { .. }) => not_implemented("sync"),
-        Some(Commands::Info) => {
+        Some(Commands::Context) => {
             let ctx = crate::context::gather();
             println!("hostname: {}", ctx.hostname);
-            println!("distribution: {}", ctx.distribution);
-            println!("distribution_family: {}", ctx.distribution_family);
+            println!("distrib: {}", ctx.distrib);
+            println!("family: {}", ctx.family);
             println!("codename: {}", ctx.codename);
             println!("confdir: {}", ctx.confdir);
             0

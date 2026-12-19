@@ -23,7 +23,14 @@ fn help() {
     let out = keepakonf().arg("--help").output().unwrap();
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    for expected in ["init", "sync", "info", "--apply", "--no-apply", "--group"] {
+    for expected in [
+        "init",
+        "sync",
+        "context",
+        "--apply",
+        "--no-apply",
+        "--group",
+    ] {
         assert!(stdout.contains(expected), "missing {expected}");
     }
 }
@@ -84,7 +91,7 @@ fn verbose_and_quiet_conflict() {
 fn run_flags_cannot_combine_with_subcommands() {
     for argv in [
         vec!["-a", "init"],
-        vec!["-n", "info"],
+        vec!["-n", "context"],
         vec!["-g", "desktop", "sync"],
         vec!["init", "-a"],
     ] {

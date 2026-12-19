@@ -13,26 +13,20 @@ fn stdout(out: &Output) -> String {
 }
 
 #[test]
-fn info_dumps_context_without_a_config_dir() {
+fn context_dumps_vars_without_a_config_dir() {
     let xdg = tempfile::tempdir().unwrap();
-    let out = keepakonf_in(&xdg).arg("info").output().unwrap();
+    let out = keepakonf_in(&xdg).arg("context").output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     let stdout = stdout(&out);
-    for field in [
-        "hostname:",
-        "distribution:",
-        "distribution_family:",
-        "codename:",
-        "confdir:",
-    ] {
+    for field in ["hostname:", "distrib:", "family:", "codename:", "confdir:"] {
         assert!(stdout.contains(field), "missing {field} in:\n{stdout}");
     }
 }
 
 #[test]
-fn info_reflects_xdg_config_home() {
+fn context_reflects_xdg_config_home() {
     let xdg = tempfile::tempdir().unwrap();
-    let out = keepakonf_in(&xdg).arg("info").output().unwrap();
+    let out = keepakonf_in(&xdg).arg("context").output().unwrap();
     let expected = format!("confdir: {}/keepakonf", xdg.path().display());
     assert!(stdout(&out).contains(&expected));
 }

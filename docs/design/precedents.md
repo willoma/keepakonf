@@ -41,10 +41,9 @@ resources" reads better than a flat diff.
 Injected automatically at load time, testable by conditional directives:
 
 - `hostname` — the machine's hostname;
-- `distribution` — the distro name (e.g. `arch`, `ubuntu`);
-- `distribution_family` — the distro family from os-release `ID_LIKE`
-  (e.g. `arch` on CachyOS) — the fallback key for distribution-keyed
-  matching;
+- `distrib` — the distro name (e.g. `arch`, `debian`);
+- `family` — the distro family from os-release `ID_LIKE` (e.g. `arch` on
+  CachyOS) — the fallback key for distribution-keyed matching;
 - `codename` — the distro version codename (e.g. `bookworm`; absent on
   rolling distros);
 - `confdir` — path of the config source's directory, so manifests can locate
