@@ -69,8 +69,6 @@ where
         Some(Commands::Sync { .. }) => not_implemented("sync"),
         Some(Commands::Info) => {
             let ctx = crate::context::gather();
-            println!("version: {}", env!("CARGO_PKG_VERSION"));
-            println!("config dir: {}", ctx.confdir);
             println!("hostname: {}", ctx.hostname);
             println!("distribution: {}", ctx.distribution);
             println!("distribution_family: {}", ctx.distribution_family);

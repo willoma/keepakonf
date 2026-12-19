@@ -19,7 +19,6 @@ fn info_dumps_context_without_a_config_dir() {
     assert_eq!(out.status.code(), Some(0));
     let stdout = stdout(&out);
     for field in [
-        "version: 0.0.1",
         "hostname:",
         "distribution:",
         "distribution_family:",
