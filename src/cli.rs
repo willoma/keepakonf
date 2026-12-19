@@ -68,10 +68,19 @@ where
         Some(Commands::Init { .. }) => not_implemented("init"),
         Some(Commands::Sync { .. }) => not_implemented("sync"),
         Some(Commands::Info) => not_implemented("info"),
-        Option::None => {
-            eprintln!("keepakonf: the check/apply loop is not implemented in this version");
-            2
-        }
+        Option::None => match crate::config::load() {
+            Ok(cfg) => {
+                println!("{} group(s) loaded, in dependency order:", cfg.groups.len());
+                for group in &cfg.groups {
+                    println!("  {}", group.name);
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("keepakonf: {e}");
+                2
+            }
+        },
     }
 }
 
