@@ -21,7 +21,7 @@ A named unit of **Expected configuration** — the selectable unit of applicatio
 _Avoid_: section, profile
 
 **Config directory**:
-The single directory keepakonf loads the **Expected configuration** from — `keepakonf` inside the XDG config home of the account keepakonf runs as (`~/.config/keepakonf` for a normal user). It holds `keepakonf.yaml` (required tool settings) plus one top-level YAML file per **Group**; everything else lives in subdirectories. `init` creates it, optionally by cloning a **Config source**; `check` and `apply` read it as a plain directory and never touch its git metadata.
+The single directory keepakonf loads the **Expected configuration** from — `keepakonf` inside the XDG config home of the account keepakonf runs as (`~/.config/keepakonf` for a normal user). It holds `keepakonf.yaml` (required tool settings) plus one top-level YAML file per **Group**; everything else lives in subdirectories. `init` creates it, optionally by cloning a **Config source**; the check/apply run reads it as a plain directory and never touches its git metadata.
 _Avoid_: profile, source dir
 
 **Config source**:

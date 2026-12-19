@@ -1,4 +1,4 @@
-use clap::Parser;
+use clap::{Parser, Subcommand};
 
 /// Applies the expected configuration declared in the config directory and
 /// reports drift. Bare `keepakonf` checks the system, reports drift grouped by
@@ -7,32 +7,45 @@ use clap::Parser;
 #[command(name = "keepakonf", version, about)]
 pub struct Args {
     /// Show conforming items and content diffs
-    #[arg(short, long, conflicts_with = "quiet")]
+    #[arg(short, long, global = true, conflicts_with = "quiet")]
     pub verbose: bool,
 
     /// Print errors only
-    #[arg(short, long)]
+    #[arg(short, long, global = true)]
     pub quiet: bool,
 
     /// Apply drift without asking
-    #[arg(short = 'y', long)]
-    pub yes: bool,
+    #[arg(short = 'a', long, conflicts_with = "no_apply")]
+    pub apply: bool,
 
-    /// Print context information and exit
-    #[arg(long)]
-    pub info: bool,
+    /// Report drift without applying or asking
+    #[arg(short = 'n', long)]
+    pub no_apply: bool,
 
+    /// Scope the run to this group (case-insensitive names and patterns); may be repeated
+    #[arg(short = 'g', long, value_name = "GROUP")]
+    pub group: Vec<String>,
+
+    #[command(subcommand)]
+    pub command: Option<Commands>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
     /// Initialize the config directory, optionally cloning it from a URL
-    #[arg(long, value_name = "URL", num_args = 0..=1, require_equals = true)]
-    pub init: Option<Option<String>>,
+    Init {
+        /// Clone the config directory from this URL
+        url: Option<String>,
+    },
 
     /// Sync the config directory with its remote, optionally setting the URL
-    #[arg(long, value_name = "URL", num_args = 0..=1, require_equals = true)]
-    pub sync: Option<Option<String>>,
+    Sync {
+        /// Set the remote to this URL before syncing
+        url: Option<String>,
+    },
 
-    /// Scope the run to these groups (case-insensitive names and patterns)
-    #[arg(value_name = "GROUP")]
-    pub groups: Vec<String>,
+    /// Print context information and exit
+    Info,
 }
 
 /// Entry point for the CLI face. Returns the process exit code:
@@ -44,21 +57,25 @@ where
 {
     let args = Args::parse_from(argv);
 
-    if args.info {
-        return not_implemented("--info");
+    match args.command {
+        Some(_) if args.apply || args.no_apply || !args.group.is_empty() => {
+            eprintln!(
+                "keepakonf: --apply, --no-apply and -g/--group modify the check/apply run; \
+                 they cannot be combined with a subcommand"
+            );
+            2
+        }
+        Some(Commands::Init { .. }) => not_implemented("init"),
+        Some(Commands::Sync { .. }) => not_implemented("sync"),
+        Some(Commands::Info) => not_implemented("info"),
+        Option::None => {
+            eprintln!("keepakonf: the check/apply loop is not implemented in this version");
+            2
+        }
     }
-    if args.init.is_some() {
-        return not_implemented("--init");
-    }
-    if args.sync.is_some() {
-        return not_implemented("--sync");
-    }
-
-    eprintln!("keepakonf: the check/apply loop is not implemented in this version");
-    2
 }
 
-fn not_implemented(flag: &str) -> i32 {
-    eprintln!("keepakonf: {flag} is not implemented in this version");
+fn not_implemented(command: &str) -> i32 {
+    eprintln!("keepakonf: {command} is not implemented in this version");
     2
 }
