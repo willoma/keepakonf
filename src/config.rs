@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::Value;
 
+use crate::directive::{self, Directive};
+
 /// The resolved configuration: tool settings plus groups in dependency order.
 pub struct Config {
     /// The config directory everything was loaded from.
@@ -21,8 +23,8 @@ pub struct Group {
     pub description: Option<String>,
     /// Group names this group depends on (ordering + requirement).
     pub depends: Vec<String>,
-    /// Raw directive items; validated by the directive parser.
-    pub items: Vec<Value>,
+    /// The group's directives, in declared order.
+    pub items: Vec<Directive>,
 }
 
 #[derive(Debug)]
@@ -35,7 +37,7 @@ impl Error {
         Self { msg: msg.into() }
     }
 
-    fn at(path: &Path, msg: impl fmt::Display) -> Self {
+    pub(crate) fn at(path: &Path, msg: impl fmt::Display) -> Self {
         Self::new(format!("{}: {msg}", path.display()))
     }
 }
@@ -220,9 +222,10 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
         depends: Vec::new(),
         items: Vec::new(),
     };
+    let mut raw_items = Vec::new();
 
     match doc {
-        Value::Sequence(items) => group.items = items,
+        Value::Sequence(items) => raw_items = items,
         Value::Mapping(map) => {
             for (key, value) in &map {
                 let Some(key) = key.as_str() else {
@@ -239,7 +242,7 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
                     }
                     "depends" => group.depends = parse_depends(path, value)?,
                     "directives" => {
-                        group.items = match value {
+                        raw_items = match value {
                             Value::Sequence(items) => items.clone(),
                             _ => {
                                 return Err(Error::at(path, "'directives' must be a list"));
@@ -272,15 +275,8 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
         }
     }
 
-    for (i, item) in group.items.iter().enumerate() {
-        if let Value::Mapping(m) = item
-            && m.keys().any(|k| k.as_str() == Some("when"))
-        {
-            return Err(Error::at(
-                path,
-                format!("directive #{i}: 'when' is not implemented in this version"),
-            ));
-        }
+    for (i, item) in raw_items.iter().enumerate() {
+        group.items.push(directive::parse(path, name, i, item)?);
     }
     Ok(group)
 }
