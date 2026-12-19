@@ -54,7 +54,8 @@ fn info_is_not_implemented() {
 }
 
 #[test]
-fn bare_run_is_not_implemented_yet() {
+fn bare_run_needs_a_config_dir() {
+    let xdg = tempfile::tempdir().unwrap();
     for argv in [
         vec![],
         vec!["-a"],
@@ -64,9 +65,13 @@ fn bare_run_is_not_implemented_yet() {
         vec!["--no-apply"],
         vec!["--group", "desktop"],
     ] {
-        let out = keepakonf().args(&argv).output().unwrap();
+        let out = keepakonf()
+            .env("XDG_CONFIG_HOME", xdg.path())
+            .args(&argv)
+            .output()
+            .unwrap();
         assert_eq!(out.status.code(), Some(2));
-        assert!(stderr(&out).contains("not implemented"));
+        assert!(stderr(&out).contains("config directory not found"));
     }
 }
 
