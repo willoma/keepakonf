@@ -47,13 +47,6 @@ fn sync_is_not_implemented() {
 }
 
 #[test]
-fn info_is_not_implemented() {
-    let out = keepakonf().arg("info").output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("not implemented"));
-}
-
-#[test]
 fn bare_run_needs_a_config_dir() {
     let xdg = tempfile::tempdir().unwrap();
     for argv in [

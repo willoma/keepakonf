@@ -67,7 +67,16 @@ where
         }
         Some(Commands::Init { .. }) => not_implemented("init"),
         Some(Commands::Sync { .. }) => not_implemented("sync"),
-        Some(Commands::Info) => not_implemented("info"),
+        Some(Commands::Info) => {
+            let ctx = crate::context::gather();
+            println!("version: {}", env!("CARGO_PKG_VERSION"));
+            println!("config dir: {}", ctx.confdir);
+            println!("hostname: {}", ctx.hostname);
+            println!("distribution: {}", ctx.distribution);
+            println!("codename: {}", ctx.codename);
+            println!("confdir: {}", ctx.confdir);
+            0
+        }
         Option::None => match crate::config::load() {
             Ok(cfg) => {
                 println!("{} group(s) loaded, in dependency order:", cfg.groups.len());
