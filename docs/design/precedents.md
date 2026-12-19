@@ -11,9 +11,9 @@ decisions.
 Define every resource type as **check → apply**, in one place: the check
 inspects the live system and reports one of *already matches the expected
 configuration* / *needs change* (carrying before/after values) / *error*. An
-apply action exists only when a change is needed. Drift detection, `status`,
-`diff` and dry-run then all fall out of the check path for free — they are
-never separate code.
+apply action exists only when a change is needed. Drift reporting, status
+views and diffs then all fall out of the check path for free — they are never
+separate code.
 
 ## Groups
 
