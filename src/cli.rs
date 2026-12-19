@@ -73,6 +73,7 @@ where
             println!("config dir: {}", ctx.confdir);
             println!("hostname: {}", ctx.hostname);
             println!("distribution: {}", ctx.distribution);
+            println!("id_like: {}", ctx.id_like);
             println!("codename: {}", ctx.codename);
             println!("confdir: {}", ctx.confdir);
             0
