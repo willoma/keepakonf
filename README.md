@@ -32,6 +32,13 @@ directives:
 
 *The schema envelope is settled — one file per group, `type:`-discriminated directives, `when` conditions, `depends` ordering — but each directive's arguments are being specified ticket by ticket; this sketch is illustrative.* Notably, partial edits are meant to be format-aware (JSON, YAML, INI, plain line presence) rather than text patching. Fetching groups from remote sources is a planned direction ([ticket](https://github.com/willoma/keepakonf/issues/10)), deferred — for now, sharing a group means copying its file.
 
+## The config directory
+
+keepakonf reads **one** config directory: `$XDG_CONFIG_HOME/keepakonf` (`~/.config/keepakonf` for most setups). There is deliberately no `--config-dir` flag — XDG is the override:
+
+- **One-off / scripts**: `XDG_CONFIG_HOME=/path/to/config keepakonf` — the config dir is `<XDG_CONFIG_HOME>/keepakonf`.
+- **Permanent relocation**: symlink it — `ln -s ~/Projects/config/keepakonf ~/.config/keepakonf`. The no-symlinks rule applies to *managed* files, not the config dir itself.
+
 ## Roadmap
 
 Planned beyond v1: additional faces in the same binary (TUI, then GUI), drift notifications, Flatpak/Snap/AppImage sources, KDE and other settings backends, hardware-based conditionals, secrets handling, and cookbook sharing. See the map's *Not yet specified* section.
