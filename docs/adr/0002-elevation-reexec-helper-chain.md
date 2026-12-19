@@ -16,3 +16,5 @@ A process cannot raise its own privileges, so system-scope work runs in a short-
 - Elevation failure degrades: user scope proceeds, system scope reports *not applied: elevation unavailable* with the manual command, and non-interactive runs probe rather than hang.
 - `sudo keepakonf` works without double-elevation: the chain is skipped and the helper spawns directly. User scope follows the effective uid — under sudo that is root (see ADR-0003).
 - The helper protocol stays transport-agnostic — a future service replaces stdio with D-Bus or a socket, not the message set.
+
+*Background research: [privilege-elevation.md](../research/privilege-elevation.md).*
