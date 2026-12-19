@@ -155,7 +155,7 @@ fn group_when_fails_loudly() {
 }
 
 #[test]
-fn item_when_fails_loudly() {
+fn directive_when_fails_loudly() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
@@ -232,4 +232,118 @@ fn directives_must_be_a_list() {
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).contains("'directives' must be a list"));
+}
+
+#[test]
+fn bad_directive_names_group_index_and_key() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(
+        &dir,
+        "base.yaml",
+        "- type: file\n  path: .x\n  content: hi\n- type: file\n  path: .y\n  content: yo\n  mode: '0644'\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = stderr(&out);
+    assert!(stderr.contains("base.yaml"), "{stderr}");
+    assert!(stderr.contains("group 'base'"), "{stderr}");
+    assert!(stderr.contains("directive #1"), "{stderr}");
+    assert!(stderr.contains("'mode'"), "{stderr}");
+    assert!(stderr.contains("not implemented"), "{stderr}");
+}
+
+#[test]
+fn non_map_directive_is_an_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(&dir, "a.yaml", "- just a string\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("expected a map"));
+}
+
+#[test]
+fn directive_without_type_is_an_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(&dir, "a.yaml", "- path: .x\n  content: hi\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("missing required 'type'"));
+}
+
+#[test]
+fn reserved_directive_types_fail_loudly() {
+    for ty in ["package", "dconf"] {
+        let xdg = tempfile::tempdir().unwrap();
+        let dir = confdir(&xdg);
+        write(&dir, "keepakonf.yaml", "");
+        write(&dir, "a.yaml", &format!("- type: {ty}\n"));
+        let out = run(&xdg);
+        assert_eq!(out.status.code(), Some(2), "{ty}");
+        assert!(stderr(&out).contains("not implemented"), "{ty}");
+    }
+}
+
+#[test]
+fn unknown_directive_type_lists_known_types() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(&dir, "a.yaml", "- type: bogus\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = stderr(&out);
+    assert!(
+        stderr.contains("unknown directive type 'bogus'"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("file"), "{stderr}");
+}
+
+#[test]
+fn absolute_file_path_is_system_scope() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(
+        &dir,
+        "a.yaml",
+        "- type: file\n  path: /etc/fstab\n  content: x\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("system scope"));
+}
+
+#[test]
+fn file_path_escaping_home_is_an_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(
+        &dir,
+        "a.yaml",
+        "- type: file\n  path: ../elsewhere\n  content: x\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("escapes"));
+}
+
+#[test]
+fn file_directive_requires_path_and_content() {
+    for directives in ["- type: file\n  content: x\n", "- type: file\n  path: .x\n"] {
+        let xdg = tempfile::tempdir().unwrap();
+        let dir = confdir(&xdg);
+        write(&dir, "keepakonf.yaml", "");
+        write(&dir, "a.yaml", directives);
+        let out = run(&xdg);
+        assert_eq!(out.status.code(), Some(2), "{directives}");
+        assert!(stderr(&out).contains("requires"), "{directives}");
+    }
 }

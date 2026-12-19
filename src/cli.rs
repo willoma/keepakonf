@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(name = "keepakonf", version, about)]
 pub struct Args {
-    /// Show conforming items and content diffs
+    /// Show conforming directives and content diffs
     #[arg(short, long, global = true, conflicts_with = "quiet")]
     pub verbose: bool,
 

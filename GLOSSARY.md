@@ -10,7 +10,7 @@ _Avoid_: desired state
 
 **Directive**:
 A single declaration inside a **Group** — the unit of the **Expected configuration**: a `type` field discriminates it, the remaining keys are that type's arguments.
-_Avoid_: task, module, statement, command
+_Avoid_: task, module, statement, command, item
 
 **Argument**:
 A named parameter a **Directive** accepts — set on the directive itself or inherited from a wider default scope: a **Group**'s top-level keys, or `defaults:` in `keepakonf.yaml`. Inner scopes win; the same bindings will serve templated values and recipe arguments.
