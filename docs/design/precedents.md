@@ -41,8 +41,13 @@ resources" reads better than a flat diff.
 Injected automatically at load time, testable by conditional directives:
 
 - `hostname` — the machine's hostname;
-- `distribution` — the distro name (e.g. `arch`, `ubuntu`);
-- `codename` — the distro version codename (e.g. `bookworm`);
+- `distrib` — the distro name (e.g. `arch`, `debian`);
+- `family` — the family (or families) this distro belongs to: os-release
+  `ID_LIKE`, falling back to `ID` itself (e.g. `arch` on both Arch and
+  CachyOS) — `family: x` tests "this distro or anything based on x";
+  `distrib` stays the exact-match var;
+- `codename` — the distro version codename (e.g. `bookworm`; absent on
+  rolling distros);
 - `confdir` — path of the config source's directory, so manifests can locate
   sibling files (payload files, recipe files).
 
