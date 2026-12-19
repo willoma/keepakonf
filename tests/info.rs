@@ -22,7 +22,7 @@ fn info_dumps_context_without_a_config_dir() {
         "version: 0.0.1",
         "hostname:",
         "distribution:",
-        "id_like:",
+        "distribution_family:",
         "codename:",
         "confdir:",
     ] {

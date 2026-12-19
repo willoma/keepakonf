@@ -6,9 +6,9 @@ use std::path::Path;
 pub struct Context {
     pub hostname: String,
     pub distribution: String,
-    /// Space-separated distribution family from `ID_LIKE` (e.g. `arch` on
-    /// CachyOS) — the fallback key for distribution-keyed matching.
-    pub id_like: String,
+    /// Space-separated distribution family (os-release `ID_LIKE`, e.g.
+    /// `arch` on CachyOS) — the fallback key for distribution-keyed matching.
+    pub distribution_family: String,
     pub codename: String,
     pub confdir: String,
 }
@@ -21,7 +21,7 @@ pub fn gather() -> Context {
     Context {
         hostname: hostname(),
         distribution: os_release("ID"),
-        id_like: os_release("ID_LIKE"),
+        distribution_family: os_release("ID_LIKE"),
         codename: os_release("VERSION_CODENAME"),
         confdir: confdir(),
     }
