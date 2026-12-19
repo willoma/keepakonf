@@ -8,9 +8,9 @@ pub struct Context {
     /// The distribution name (os-release `ID`, e.g. `arch`, `debian`) —
     /// the exact-match var.
     pub distrib: String,
-    /// This distro plus its family (os-release `ID` ∪ `ID_LIKE`, e.g.
-    /// `cachyos arch` on CachyOS, `arch` on Arch) — the inclusive var:
-    /// `family: x` means "this distro or anything based on x".
+    /// The family (or families) this distro belongs to — os-release
+    /// `ID_LIKE`, falling back to `ID` itself when absent. `family: x`
+    /// means "this distro or anything based on x".
     pub family: String,
     pub codename: String,
     pub confdir: String,
@@ -31,24 +31,13 @@ pub fn gather() -> Context {
     }
 }
 
-/// The distro itself plus its `ID_LIKE` tokens, deduplicated.
+/// `ID_LIKE`, or `ID` itself when the distro heads its own family.
 fn family(distrib: &str) -> String {
-    let mut tokens: Vec<&str> = Vec::new();
-    if distrib != UNKNOWN {
-        tokens.push(distrib);
-    }
     let like = os_release("ID_LIKE");
     if like != UNKNOWN {
-        for token in like.split_whitespace() {
-            if !tokens.contains(&token) {
-                tokens.push(token);
-            }
-        }
-    }
-    if tokens.is_empty() {
-        UNKNOWN.to_string()
+        like
     } else {
-        tokens.join(" ")
+        distrib.to_string()
     }
 }
 
