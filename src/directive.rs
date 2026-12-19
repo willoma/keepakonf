@@ -30,22 +30,23 @@ const RESERVED_FILE_ARGS: &[&str] = &[
 ];
 
 /// Envelope keys applying to every directive type, unimplemented for now.
-/// (`depends` is group-level only — on an item it is an unrecognized argument.)
+/// (`depends` is group-level only — on a directive it is an unrecognized
+/// argument.)
 const RESERVED_ENVELOPE_KEYS: &[&str] = &["when"];
 
-/// Validate one directive item. Errors name the group, the item index and the
-/// offending key.
+/// Validate one directive. Errors name the group, the directive index and
+/// the offending key.
 pub(crate) fn parse(
     path: &Path,
     group: &str,
     index: usize,
-    item: &Value,
+    raw: &Value,
 ) -> Result<Directive, Error> {
     let fail = |msg: std::fmt::Arguments<'_>| {
         Error::at(path, format!("group '{group}', directive #{index}: {msg}"))
     };
 
-    let Value::Mapping(map) = item else {
+    let Value::Mapping(map) = raw else {
         return Err(fail(format_args!(
             "expected a map of 'type' plus arguments"
         )));
@@ -184,14 +185,15 @@ fn resolve(raw: &str) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    fn parse_item(yaml: &str) -> Result<Directive, String> {
-        let item: Value = serde_yaml_ng::from_str(yaml).unwrap();
-        parse(Path::new("g.yaml"), "g", 0, &item).map_err(|e| e.to_string())
+    fn parse_directive(yaml: &str) -> Result<Directive, String> {
+        let raw: Value = serde_yaml_ng::from_str(yaml).unwrap();
+        parse(Path::new("g.yaml"), "g", 0, &raw).map_err(|e| e.to_string())
     }
 
     #[test]
     fn relative_path_resolves_under_home() {
-        let Ok(Directive::File(f)) = parse_item("type: file\npath: .config/x\ncontent: hi") else {
+        let Ok(Directive::File(f)) = parse_directive("type: file\npath: .config/x\ncontent: hi")
+        else {
             panic!("expected a file directive");
         };
         assert_eq!(f.path, PathBuf::from(".config/x"));
@@ -200,7 +202,7 @@ mod tests {
 
     #[test]
     fn tilde_path_resolves_under_home() {
-        let Ok(Directive::File(f)) = parse_item("type: file\npath: ~/a/b\ncontent: x") else {
+        let Ok(Directive::File(f)) = parse_directive("type: file\npath: ~/a/b\ncontent: x") else {
             panic!("expected a file directive");
         };
         assert_eq!(f.path, PathBuf::from("a/b"));
@@ -208,7 +210,7 @@ mod tests {
 
     #[test]
     fn dotdot_inside_home_is_resolved() {
-        let Ok(Directive::File(f)) = parse_item("type: file\npath: a/../b\ncontent: x") else {
+        let Ok(Directive::File(f)) = parse_directive("type: file\npath: a/../b\ncontent: x") else {
             panic!("expected a file directive");
         };
         assert_eq!(f.path, PathBuf::from("b"));
@@ -218,7 +220,7 @@ mod tests {
     fn dotdot_escaping_home_is_an_error() {
         for path in ["../x", "a/../../b", "~/../../etc/passwd"] {
             let yaml = format!("type: file\npath: {path}\ncontent: x");
-            let err = parse_item(&yaml).unwrap_err();
+            let err = parse_directive(&yaml).unwrap_err();
             assert!(err.contains("escapes"), "{path}: {err}");
         }
     }
@@ -227,14 +229,14 @@ mod tests {
     fn empty_path_is_an_error() {
         for path in ["''", "'~'", "'.'"] {
             let yaml = format!("type: file\npath: {path}\ncontent: x");
-            let err = parse_item(&yaml).unwrap_err();
+            let err = parse_directive(&yaml).unwrap_err();
             assert!(err.contains("empty"), "{path}: {err}");
         }
     }
 
     #[test]
     fn absolute_path_is_system_scope() {
-        let err = parse_item("type: file\npath: /etc/fstab\ncontent: x").unwrap_err();
+        let err = parse_directive("type: file\npath: /etc/fstab\ncontent: x").unwrap_err();
         assert!(err.contains("system scope"), "{err}");
         assert!(err.contains("not implemented"), "{err}");
     }
@@ -243,46 +245,46 @@ mod tests {
     fn non_scalar_content_is_an_error() {
         for content in ["[a, b]", "{k: v}", "~"] {
             let yaml = format!("type: file\npath: x\ncontent: {content}");
-            let err = parse_item(&yaml).unwrap_err();
+            let err = parse_directive(&yaml).unwrap_err();
             assert!(err.contains("scalar"), "{content}: {err}");
         }
     }
 
     #[test]
     fn scalar_content_uses_its_string_form() {
-        let Ok(Directive::File(f)) = parse_item("type: file\npath: x\ncontent: 42") else {
+        let Ok(Directive::File(f)) = parse_directive("type: file\npath: x\ncontent: 42") else {
             panic!("expected a file directive");
         };
         assert_eq!(f.content, "42");
-        let Ok(Directive::File(f)) = parse_item("type: file\npath: x\ncontent: true") else {
+        let Ok(Directive::File(f)) = parse_directive("type: file\npath: x\ncontent: true") else {
             panic!("expected a file directive");
         };
         assert_eq!(f.content, "true");
     }
 
     #[test]
-    fn non_map_item_is_an_error() {
-        let err = parse_item("- nope").unwrap_err();
+    fn non_map_directive_is_an_error() {
+        let err = parse_directive("- nope").unwrap_err();
         assert!(err.contains("expected a map"), "{err}");
     }
 
     #[test]
     fn missing_type_is_an_error() {
-        let err = parse_item("path: x\ncontent: y").unwrap_err();
+        let err = parse_directive("path: x\ncontent: y").unwrap_err();
         assert!(err.contains("missing required 'type'"), "{err}");
     }
 
     #[test]
     fn reserved_types_fail_loudly() {
         for ty in RESERVED_TYPES {
-            let err = parse_item(&format!("type: {ty}")).unwrap_err();
+            let err = parse_directive(&format!("type: {ty}")).unwrap_err();
             assert!(err.contains("not implemented"), "{ty}: {err}");
         }
     }
 
     #[test]
     fn unknown_type_lists_known_types() {
-        let err = parse_item("type: bogus").unwrap_err();
+        let err = parse_directive("type: bogus").unwrap_err();
         assert!(err.contains("unknown directive type 'bogus'"), "{err}");
         assert!(err.contains("file"), "{err}");
     }
@@ -291,7 +293,7 @@ mod tests {
     fn reserved_envelope_keys_fail_loudly() {
         for key in RESERVED_ENVELOPE_KEYS {
             let yaml = format!("type: file\npath: x\ncontent: y\n{key}: whatever");
-            let err = parse_item(&yaml).unwrap_err();
+            let err = parse_directive(&yaml).unwrap_err();
             assert!(err.contains(key), "{key}: {err}");
             assert!(err.contains("not implemented"), "{key}: {err}");
         }
@@ -301,7 +303,7 @@ mod tests {
     fn reserved_file_args_fail_loudly() {
         for key in RESERVED_FILE_ARGS {
             let yaml = format!("type: file\npath: x\ncontent: y\n{key}: whatever");
-            let err = parse_item(&yaml).unwrap_err();
+            let err = parse_directive(&yaml).unwrap_err();
             assert!(err.contains(key), "{key}: {err}");
             assert!(err.contains("not implemented"), "{key}: {err}");
         }
@@ -311,7 +313,7 @@ mod tests {
     fn unknown_file_arg_is_an_error() {
         for key in ["bogus", "depends", "defaults"] {
             let yaml = format!("type: file\npath: x\ncontent: y\n{key}: 1");
-            let err = parse_item(&yaml).unwrap_err();
+            let err = parse_directive(&yaml).unwrap_err();
             assert!(
                 err.contains(&format!("unrecognized argument '{key}'")),
                 "{key}: {err}"
@@ -321,11 +323,11 @@ mod tests {
 
     #[test]
     fn missing_path_or_content_is_an_error() {
-        let err = parse_item("type: file\ncontent: y").unwrap_err();
+        let err = parse_directive("type: file\ncontent: y").unwrap_err();
         assert!(err.contains("requires 'path'"), "{err}");
-        let err = parse_item("type: file\npath: x").unwrap_err();
+        let err = parse_directive("type: file\npath: x").unwrap_err();
         assert!(err.contains("requires 'content'"), "{err}");
-        let err = parse_item("type: file").unwrap_err();
+        let err = parse_directive("type: file").unwrap_err();
         assert!(err.contains("requires 'path'"), "{err}");
     }
 }

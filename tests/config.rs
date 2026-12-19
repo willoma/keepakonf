@@ -155,7 +155,7 @@ fn group_when_fails_loudly() {
 }
 
 #[test]
-fn item_when_fails_loudly() {
+fn directive_when_fails_loudly() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");

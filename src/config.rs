@@ -24,7 +24,7 @@ pub struct Group {
     /// Group names this group depends on (ordering + requirement).
     pub depends: Vec<String>,
     /// The group's directives, in declared order.
-    pub items: Vec<Directive>,
+    pub directives: Vec<Directive>,
 }
 
 #[derive(Debug)]
@@ -209,7 +209,7 @@ fn scan(dir: &Path) -> Result<Vec<Group>, Error> {
     Ok(groups)
 }
 
-/// A group file is either a bare YAML list of directive items or a map with
+/// A group file is either a bare YAML list of directives or a map with
 /// the reserved keys `description`, `depends`, `directives:`.
 fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
     let text = fs::read_to_string(path).map_err(|e| Error::at(path, e))?;
@@ -220,12 +220,12 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
         name: name.to_string(),
         description: None,
         depends: Vec::new(),
-        items: Vec::new(),
+        directives: Vec::new(),
     };
-    let mut raw_items = Vec::new();
+    let mut raw_directives = Vec::new();
 
     match doc {
-        Value::Sequence(items) => raw_items = items,
+        Value::Sequence(directives) => raw_directives = directives,
         Value::Mapping(map) => {
             for (key, value) in &map {
                 let Some(key) = key.as_str() else {
@@ -242,8 +242,8 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
                     }
                     "depends" => group.depends = parse_depends(path, value)?,
                     "directives" => {
-                        raw_items = match value {
-                            Value::Sequence(items) => items.clone(),
+                        raw_directives = match value {
+                            Value::Sequence(directives) => directives.clone(),
                             _ => {
                                 return Err(Error::at(path, "'directives' must be a list"));
                             }
@@ -275,8 +275,8 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
         }
     }
 
-    for (i, item) in raw_items.iter().enumerate() {
-        group.items.push(directive::parse(path, name, i, item)?);
+    for (i, raw) in raw_directives.iter().enumerate() {
+        group.directives.push(directive::parse(path, name, i, raw)?);
     }
     Ok(group)
 }
