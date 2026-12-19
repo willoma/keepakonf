@@ -30,7 +30,8 @@ const RESERVED_FILE_ARGS: &[&str] = &[
 ];
 
 /// Envelope keys applying to every directive type, unimplemented for now.
-const RESERVED_ENVELOPE_KEYS: &[&str] = &["when", "depends"];
+/// (`depends` is group-level only — on an item it is an unrecognized argument.)
+const RESERVED_ENVELOPE_KEYS: &[&str] = &["when"];
 
 /// Validate one directive item. Errors name the group, the item index and the
 /// offending key.
@@ -308,8 +309,14 @@ mod tests {
 
     #[test]
     fn unknown_file_arg_is_an_error() {
-        let err = parse_item("type: file\npath: x\ncontent: y\nbogus: 1").unwrap_err();
-        assert!(err.contains("unrecognized argument 'bogus'"), "{err}");
+        for key in ["bogus", "depends", "defaults"] {
+            let yaml = format!("type: file\npath: x\ncontent: y\n{key}: 1");
+            let err = parse_item(&yaml).unwrap_err();
+            assert!(
+                err.contains(&format!("unrecognized argument '{key}'")),
+                "{key}: {err}"
+            );
+        }
     }
 
     #[test]
