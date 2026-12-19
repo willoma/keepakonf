@@ -5,10 +5,12 @@ use std::path::Path;
 /// `keepakonf context`. Gathered fresh at every run.
 pub struct Context {
     pub hostname: String,
-    /// The distribution name (os-release `ID`, e.g. `arch`, `debian`).
+    /// The distribution name (os-release `ID`, e.g. `arch`, `debian`) —
+    /// the exact-match var.
     pub distrib: String,
-    /// Space-separated distribution family (os-release `ID_LIKE`, e.g.
-    /// `arch` on CachyOS) — the fallback key for distribution-keyed matching.
+    /// This distro plus its family (os-release `ID` ∪ `ID_LIKE`, e.g.
+    /// `cachyos arch` on CachyOS, `arch` on Arch) — the inclusive var:
+    /// `family: x` means "this distro or anything based on x".
     pub family: String,
     pub codename: String,
     pub confdir: String,
@@ -19,12 +21,34 @@ const UNKNOWN: &str = "unknown";
 /// Gather the context vars for this machine. Values that can't be determined
 /// degrade to `unknown` rather than failing.
 pub fn gather() -> Context {
+    let distrib = os_release("ID");
     Context {
         hostname: hostname(),
-        distrib: os_release("ID"),
-        family: os_release("ID_LIKE"),
+        family: family(&distrib),
+        distrib,
         codename: os_release("VERSION_CODENAME"),
         confdir: confdir(),
+    }
+}
+
+/// The distro itself plus its `ID_LIKE` tokens, deduplicated.
+fn family(distrib: &str) -> String {
+    let mut tokens: Vec<&str> = Vec::new();
+    if distrib != UNKNOWN {
+        tokens.push(distrib);
+    }
+    let like = os_release("ID_LIKE");
+    if like != UNKNOWN {
+        for token in like.split_whitespace() {
+            if !tokens.contains(&token) {
+                tokens.push(token);
+            }
+        }
+    }
+    if tokens.is_empty() {
+        UNKNOWN.to_string()
+    } else {
+        tokens.join(" ")
     }
 }
 

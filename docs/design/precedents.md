@@ -42,8 +42,9 @@ Injected automatically at load time, testable by conditional directives:
 
 - `hostname` — the machine's hostname;
 - `distrib` — the distro name (e.g. `arch`, `debian`);
-- `family` — the distro family from os-release `ID_LIKE` (e.g. `arch` on
-  CachyOS) — the fallback key for distribution-keyed matching;
+- `family` — the distro itself plus its os-release `ID_LIKE` family (e.g.
+  `cachyos arch` on CachyOS, `arch` on Arch) — `family: x` tests "this
+  distro or anything based on x"; `distrib` stays the exact-match var;
 - `codename` — the distro version codename (e.g. `bookworm`; absent on
   rolling distros);
 - `confdir` — path of the config source's directory, so manifests can locate
