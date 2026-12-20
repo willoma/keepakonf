@@ -82,13 +82,19 @@ impl File {
         let md = match fs::symlink_metadata(&target) {
             Ok(md) => md,
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                return Verdict::Drifted(Drift::new("missing"));
+                return Verdict::Drifted(
+                    Drift::new("missing").with_content(None, Some(self.content.clone())),
+                );
             }
             Err(e) => return Verdict::Failed(format!("cannot stat {target:?}: {e}")),
         };
         let ft = md.file_type();
         if ft.is_symlink() {
-            return Verdict::Drifted(Drift::new("is a symlink"));
+            let summary = match fs::read_link(&target) {
+                Ok(dest) => format!("is a symlink -> {}", dest.display()),
+                Err(_) => "is a symlink".to_string(),
+            };
+            return Verdict::Drifted(Drift::new(summary));
         }
         if !ft.is_file() {
             return Verdict::Failed(if ft.is_dir() {
@@ -99,7 +105,10 @@ impl File {
         }
         match fs::read(&target) {
             Ok(bytes) if bytes == self.content.as_bytes() => Verdict::Conforms,
-            Ok(_) => Verdict::Drifted(Drift::new("content differs")),
+            Ok(bytes) => Verdict::Drifted(Drift::new("content differs").with_content(
+                Some(String::from_utf8_lossy(&bytes).into_owned()),
+                Some(self.content.clone()),
+            )),
             Err(e) => Verdict::Failed(format!("cannot read {target:?}: {e}")),
         }
     }

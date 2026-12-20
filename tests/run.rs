@@ -417,3 +417,83 @@ fn repeated_group_selection_unions() {
     assert!(stdout.contains("b:"), "{stdout}");
     assert!(!stdout.contains("c:"), "{stdout}");
 }
+
+#[test]
+fn verbose_shows_conforming_and_unified_diff() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "{}{}",
+            file_group(".ok", "\"same\\n\""),
+            file_group(".y", "\"new\\n\"")
+        ),
+    );
+    write(xdg.path(), ".ok", "same\n");
+    write(xdg.path(), ".y", "old\n");
+    let out = run_args(&xdg, &["-v"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("conforms"), "{stdout}");
+    assert!(stdout.contains("--- live"), "{stdout}");
+    assert!(stdout.contains("+++ expected"), "{stdout}");
+    assert!(stdout.contains("-old"), "{stdout}");
+    assert!(stdout.contains("+new"), "{stdout}");
+}
+
+#[test]
+fn default_report_has_no_diff() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".y", "\"new\\n\""));
+    write(xdg.path(), ".y", "old\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("content differs"), "{stdout}");
+    assert!(!stdout.contains("---"), "{stdout}");
+    assert!(!stdout.contains("-old"), "{stdout}");
+}
+
+#[test]
+fn quiet_prints_nothing_on_drift_only() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".y", "yo"));
+    let out = run_args(&xdg, &["-q"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stdout(&out).trim(), "");
+}
+
+#[test]
+fn quiet_prints_only_errors() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!("{}{}", file_group(".dir", "x"), file_group(".y", "yo")),
+    );
+    fs::create_dir(xdg.path().join(".dir")).unwrap();
+    let out = run_args(&xdg, &["-q"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("error:"), "{stdout}");
+    assert!(!stdout.contains("missing"), "{stdout}");
+}
+
+#[test]
+fn verbose_missing_file_diffs_as_all_added() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        &file_group(".x", "\"line1\\nline2\\n\""),
+    );
+    let out = run_args(&xdg, &["-v"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("+++ expected"), "{stdout}");
+    assert!(stdout.contains("+line1"), "{stdout}");
+    assert!(stdout.contains("+line2"), "{stdout}");
+}
