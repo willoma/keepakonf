@@ -7,6 +7,9 @@ use tempfile::TempDir;
 fn keepakonf_in(xdg: &TempDir) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_keepakonf"));
     cmd.env("XDG_CONFIG_HOME", xdg.path());
+    // Directive paths resolve under the target user's home — keep checks out
+    // of the real one.
+    cmd.env("HOME", xdg.path());
     cmd
 }
 
@@ -51,37 +54,38 @@ fn missing_keepakonf_yaml() {
 }
 
 #[test]
-fn empty_config_lists_no_groups() {
+fn empty_config_conforms() {
     let xdg = tempfile::tempdir().unwrap();
     write(&confdir(&xdg), "keepakonf.yaml", "");
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(0));
-    assert!(stdout(&out).contains("0 group(s)"));
+    assert!(stdout(&out).contains("conforms"));
 }
 
 #[test]
-fn groups_load_in_dependency_order() {
+fn groups_report_in_dependency_order() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
+    let drifted = "- type: file\n  path: .missing\n  content: hi\n";
     write(
         &dir,
         "desk.yaml",
-        "description: Desktop\ndepends: base\ndirectives: []\n",
+        &format!("description: Desktop\ndepends: base\ndirectives:\n{drifted}"),
     );
-    write(&dir, "aaa.yaml", "depends: base\ndirectives: []\n");
     write(
         &dir,
-        "base.yaml",
-        "- type: file\n  path: .x\n  content: hi\n",
+        "aaa.yaml",
+        &format!("depends: base\ndirectives:\n{drifted}"),
     );
+    write(&dir, "base.yaml", drifted);
     let out = run(&xdg);
-    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(out.status.code(), Some(1));
     let stdout = stdout(&out);
     let (base, aaa, desk) = (
-        stdout.find("base").unwrap(),
-        stdout.find("aaa").unwrap(),
-        stdout.find("desk").unwrap(),
+        stdout.find("base:").unwrap(),
+        stdout.find("aaa:").unwrap(),
+        stdout.find("desk:").unwrap(),
     );
     assert!(base < aaa && aaa < desk, "unexpected order: {stdout}");
 }

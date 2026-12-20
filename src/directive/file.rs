@@ -1,8 +1,12 @@
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{ErrorKind, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use serde_yaml_ng::{Mapping, Value};
 
 use crate::config::Error;
+use crate::directive::{Drift, Verdict};
 
 use super::{At, RESERVED_ENVELOPE_KEYS};
 
@@ -62,6 +66,97 @@ pub(super) fn parse(at: &At, map: &Mapping) -> Result<File, Error> {
         Some(value) => scalar(value).ok_or_else(|| at.err("'content' must be a scalar"))?,
     };
     Ok(File { path, content })
+}
+
+impl File {
+    /// The absolute managed path — `path` relative to `home`.
+    fn abs(&self, home: &Path) -> PathBuf {
+        home.join(&self.path)
+    }
+
+    /// Existence plus byte-exact content — ownership and mode are unchecked.
+    /// A symlink at `path` is drift; a directory or other non-file is an
+    /// error item.
+    pub fn check(&self, home: &Path) -> Verdict {
+        let target = self.abs(home);
+        let md = match fs::symlink_metadata(&target) {
+            Ok(md) => md,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                return Verdict::Drifted(Drift::new("missing"));
+            }
+            Err(e) => return Verdict::Failed(format!("cannot stat {target:?}: {e}")),
+        };
+        let ft = md.file_type();
+        if ft.is_symlink() {
+            return Verdict::Drifted(Drift::new("is a symlink"));
+        }
+        if !ft.is_file() {
+            return Verdict::Failed(if ft.is_dir() {
+                format!("{target:?} is a directory")
+            } else {
+                format!("{target:?} is not a regular file")
+            });
+        }
+        match fs::read(&target) {
+            Ok(bytes) if bytes == self.content.as_bytes() => Verdict::Conforms,
+            Ok(_) => Verdict::Drifted(Drift::new("content differs")),
+            Err(e) => Verdict::Failed(format!("cannot read {target:?}: {e}")),
+        }
+    }
+
+    /// Atomic write: temp file in the target directory, then rename. Parent
+    /// dirs are created `0755 & ~umask`; a new file lands `0644 & ~umask`; an
+    /// existing file keeps its mode; a symlink is replaced by the real file.
+    /// No backups.
+    pub fn apply(&self, home: &Path) -> Result<(), String> {
+        let target = self.abs(home);
+        let parent = target.parent().expect("path is never the root");
+
+        let mut missing = Vec::new();
+        let mut dir = parent;
+        while !dir.is_dir() {
+            if dir.exists() {
+                return Err(format!("{dir:?} is not a directory"));
+            }
+            missing.push(dir.to_path_buf());
+            dir = dir.parent().expect("filesystem root always exists");
+        }
+        for d in missing.iter().rev() {
+            DirBuilder::new()
+                .mode(0o755)
+                .create(d)
+                .map_err(|e| format!("cannot create {d:?}: {e}"))?;
+        }
+
+        let existing_mode = fs::symlink_metadata(&target)
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| m.permissions().mode() & 0o777);
+
+        let name = target
+            .file_name()
+            .expect("path is never empty")
+            .to_string_lossy();
+        let tmp = parent.join(format!(".{name}.keepakonf-{}", std::process::id()));
+
+        let result = (|| -> std::io::Result<()> {
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(existing_mode.unwrap_or(0o644))
+                .open(&tmp)?;
+            f.write_all(self.content.as_bytes())?;
+            f.sync_all()?;
+            if let Some(mode) = existing_mode {
+                f.set_permissions(fs::Permissions::from_mode(mode))?;
+            }
+            fs::rename(&tmp, &target)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result.map_err(|e| format!("cannot write {target:?}: {e}"))
+    }
 }
 
 /// A YAML scalar in its string form — what `content:` is written as.

@@ -1,0 +1,311 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use tempfile::TempDir;
+
+fn keepakonf_in(xdg: &TempDir) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_keepakonf"));
+    // HOME doubles as the target user's home — checks and applies stay in
+    // the temp dir.
+    cmd.env("XDG_CONFIG_HOME", xdg.path())
+        .env("HOME", xdg.path());
+    cmd
+}
+
+fn confdir(xdg: &TempDir) -> PathBuf {
+    let dir = xdg.path().join("keepakonf");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("keepakonf.yaml"), "").unwrap();
+    dir
+}
+
+fn write(dir: &Path, name: &str, content: &str) {
+    fs::write(dir.join(name), content).unwrap();
+}
+
+fn file_group(path: &str, content: &str) -> String {
+    format!("- type: file\n  path: {path}\n  content: {content}\n")
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn run(xdg: &TempDir) -> Output {
+    keepakonf_in(xdg).output().unwrap()
+}
+
+fn run_args(xdg: &TempDir, args: &[&str]) -> Output {
+    keepakonf_in(xdg).args(args).output().unwrap()
+}
+
+#[test]
+fn missing_file_reports_drift_grouped() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "gtk.yaml",
+        &file_group(".config/gtk-3.0/bookmarks", "hi"),
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("gtk:"), "{stdout}");
+    assert!(
+        stdout.contains(&format!(
+            "{}: missing",
+            xdg.path().join(".config/gtk-3.0/bookmarks").display()
+        )),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn conforming_file_exits_0() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    write(xdg.path(), ".x", "hi");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(0));
+}
+
+#[test]
+fn differing_content_is_drift() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "wanted"));
+    write(xdg.path(), ".x", "actual");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("content differs"));
+}
+
+#[test]
+fn symlink_is_drift() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    std::os::unix::fs::symlink("/etc/hostname", xdg.path().join(".x")).unwrap();
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("is a symlink"));
+}
+
+#[test]
+fn directory_at_managed_path_is_an_error_item() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "a.yaml", &file_group(".x", "hi"));
+    write(&dir, "b.yaml", &file_group(".y", "yo"));
+    fs::create_dir(xdg.path().join(".x")).unwrap();
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    // The error item doesn't hide the other group's drift.
+    assert!(stdout.contains("is a directory"), "{stdout}");
+    assert!(stdout.contains("b:"), "{stdout}");
+    assert!(stdout.contains("missing"), "{stdout}");
+}
+
+#[test]
+fn headless_run_reports_and_never_mutates() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!xdg.path().join(".x").exists());
+    assert!(!stderr(&out).contains("Apply?"));
+}
+
+#[test]
+fn no_apply_reports_and_never_mutates() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    let out = run_args(&xdg, &["-n"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("missing"));
+    assert!(!xdg.path().join(".x").exists());
+}
+
+#[test]
+fn apply_converges_and_is_idempotent() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "gtk.yaml",
+        &file_group(".config/gtk-3.0/bookmarks", "hi"),
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let target = xdg.path().join(".config/gtk-3.0/bookmarks");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "hi");
+    assert!(stdout(&out).contains("gtk: converged"));
+
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stdout(&out).contains("conforms"));
+}
+
+#[test]
+fn apply_creates_parents_and_modes() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group("d/e/f", "hi"));
+    let umask_out = Command::new("sh").args(["-c", "umask"]).output().unwrap();
+    let umask = u32::from_str_radix(String::from_utf8_lossy(&umask_out.stdout).trim(), 8).unwrap();
+
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let target = xdg.path().join("d/e/f");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "hi");
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&target), 0o644 & !umask, "file mode");
+    assert_eq!(mode(&xdg.path().join("d")), 0o755 & !umask, "dir mode");
+    assert_eq!(mode(&xdg.path().join("d/e")), 0o755 & !umask, "dir mode");
+}
+
+#[test]
+fn apply_keeps_existing_mode() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "wanted"));
+    let target = xdg.path().join(".x");
+    write(xdg.path(), ".x", "actual");
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(&target).unwrap(), "wanted");
+    assert_eq!(
+        fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn apply_replaces_symlink_with_real_file() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    std::os::unix::fs::symlink("/etc/hostname", xdg.path().join(".x")).unwrap();
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let target = xdg.path().join(".x");
+    let md = fs::symlink_metadata(&target).unwrap();
+    assert!(md.is_file() && !md.file_type().is_symlink());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "hi");
+}
+
+#[test]
+fn check_error_does_not_hide_other_groups() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "a.yaml", &file_group("blocker/child", "hi"));
+    write(&dir, "b.yaml", &file_group(".y", "yo"));
+    // `blocker` is a regular file — stat of blocker/child fails ENOTDIR.
+    write(xdg.path(), "blocker", "not a dir");
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("error:"), "{stdout}");
+    assert!(stdout.contains("b: converged"), "{stdout}");
+    assert_eq!(fs::read_to_string(xdg.path().join(".y")).unwrap(), "yo");
+}
+
+#[test]
+fn apply_failure_aborts_its_group_only() {
+    // Permission checks don't hold as root — nothing meaningful to assert.
+    if String::from_utf8_lossy(&Command::new("id").args(["-u"]).output().unwrap().stdout).trim()
+        == "0"
+    {
+        return;
+    }
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "{}{}",
+            file_group("ro/child", "hi"),
+            file_group("skipped", "x")
+        ),
+    );
+    write(&dir, "b.yaml", &file_group(".y", "yo"));
+    // `ro` is read-only — ro/child is drifted (missing) but its write fails.
+    let ro = xdg.path().join("ro");
+    fs::create_dir(&ro).unwrap();
+    fs::set_permissions(&ro, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let out = run_args(&xdg, &["-a"]);
+    fs::set_permissions(&ro, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("a: aborted"), "{stdout}");
+    assert!(stdout.contains("b: converged"), "{stdout}");
+    // The failure stopped the group — the sibling drift was never applied.
+    assert!(!xdg.path().join("skipped").exists());
+    assert_eq!(fs::read_to_string(xdg.path().join(".y")).unwrap(), "yo");
+}
+
+/// Run `keepakonf <args>` under a pseudo-TTY via `script(1)`, feeding `input`
+/// to its stdin. Returns None when `script` is unavailable.
+fn run_tty(xdg: &TempDir, args: &[&str], input: &str) -> Option<Output> {
+    if Command::new("script").arg("--version").output().is_err() {
+        return None;
+    }
+    let command = std::iter::once(env!("CARGO_BIN_EXE_keepakonf").to_string())
+        .chain(args.iter().map(|a| a.to_string()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut child = Command::new("script")
+        .args(["-qec", &command, "/dev/null"])
+        .env("XDG_CONFIG_HOME", xdg.path())
+        .env("HOME", xdg.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    Some(child.wait_with_output().unwrap())
+}
+
+#[test]
+fn tty_prompt_yes_applies() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    let Some(out) = run_tty(&xdg, &[], "y\n") else {
+        return;
+    };
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(xdg.path().join(".x")).unwrap(), "hi");
+}
+
+#[test]
+fn tty_prompt_no_leaves_drift() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    let Some(out) = run_tty(&xdg, &[], "n\n") else {
+        return;
+    };
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!xdg.path().join(".x").exists());
+}
+
+#[test]
+fn tty_no_apply_never_prompts() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(&confdir(&xdg), "a.yaml", &file_group(".x", "hi"));
+    let Some(out) = run_tty(&xdg, &["-n"], "y\n") else {
+        return;
+    };
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!xdg.path().join(".x").exists());
+}
