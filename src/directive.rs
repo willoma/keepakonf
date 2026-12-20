@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::Value;
 
-use crate::config::Error;
+use crate::config::{Env, Error};
 
 pub use file::File;
 
@@ -105,13 +105,15 @@ impl At<'_> {
     }
 }
 
-/// Validate one directive. Errors name the group, the directive index and the
-/// offending key.
+/// Validate one directive. `env` carries the default-argument scopes the
+/// directive resolves against. Errors name the group, the directive index
+/// and the offending key.
 pub(crate) fn parse(
     path: &Path,
     group: &str,
     index: usize,
     raw: &Value,
+    env: &mut Env,
 ) -> Result<Directive, Error> {
     let at = At { path, group, index };
 
@@ -136,7 +138,7 @@ pub(crate) fn parse(
     };
 
     match ty {
-        "file" => file::parse(&at, map).map(Directive::File),
+        "file" => file::parse(&at, map, env).map(Directive::File),
         ty if RESERVED_TYPES.contains(&ty) => Err(at.err(format!(
             "directive type '{ty}' is not implemented in this version"
         ))),
@@ -153,7 +155,13 @@ mod tests {
 
     fn parse_directive(yaml: &str) -> Result<Directive, String> {
         let raw: Value = serde_yaml_ng::from_str(yaml).unwrap();
-        parse(Path::new("g.yaml"), "g", 0, &raw).map_err(|e| e.to_string())
+        let mut group = crate::config::Scope::new("g");
+        let mut global = crate::config::Scope::new("keepakonf.yaml");
+        let mut env = Env {
+            group: &mut group,
+            global: &mut global,
+        };
+        parse(Path::new("g.yaml"), "g", 0, &raw, &mut env).map_err(|e| e.to_string())
     }
 
     #[test]

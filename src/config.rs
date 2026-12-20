@@ -23,9 +23,78 @@ pub struct Group {
     pub description: Option<String>,
     /// Group names this group depends on (ordering + requirement).
     pub depends: Vec<String>,
+    /// The group's default arguments — its top-level keys other than the
+    /// reserved `description`/`depends`/`directives`/`when`.
+    pub defaults: Scope,
     /// The group's directives, in declared order.
     pub directives: Vec<Directive>,
 }
+
+/// One default-argument scope — a labeled map plus the names pulled from
+/// it. Consumption is recorded so unconsumed defaults can be warned about.
+pub struct Scope {
+    /// Where these defaults were declared — for warnings.
+    site: String,
+    values: BTreeMap<String, Value>,
+    /// Argument names consumed by at least one directive.
+    consumed: BTreeSet<String>,
+}
+
+impl Scope {
+    pub(crate) fn new(site: impl Into<String>) -> Self {
+        Self {
+            site: site.into(),
+            values: BTreeMap::new(),
+            consumed: BTreeSet::new(),
+        }
+    }
+
+    /// Insert a default — used by scope construction and tests.
+    pub(crate) fn set(&mut self, name: impl Into<String>, value: Value) {
+        self.values.insert(name.into(), value);
+    }
+
+    /// Keys never pulled by any directive — the lax-cascade warnings.
+    fn unconsumed(&self) -> impl Iterator<Item = &String> {
+        self.values.keys().filter(|k| !self.consumed.contains(*k))
+    }
+}
+
+/// The default-argument scopes around a directive — the group's top-level
+/// keys, then `defaults:` from `keepakonf.yaml`. The directive's own keys
+/// are the innermost scope and always win.
+pub struct Env<'a> {
+    pub(crate) group: &'a mut Scope,
+    pub(crate) global: &'a mut Scope,
+}
+
+impl Env<'_> {
+    /// Resolve an argument through the cascade: the directive's own key
+    /// first, then group defaults, then global defaults. A hit in a scope
+    /// is recorded as consumed.
+    pub fn arg(&mut self, map: &serde_yaml_ng::Mapping, name: &str) -> Option<Value> {
+        if let Some(v) = map.get(name) {
+            return Some(v.clone());
+        }
+        for scope in [&mut self.group, &mut self.global] {
+            if let Some(v) = scope.values.get(name) {
+                scope.consumed.insert(name.to_string());
+                return Some(v.clone());
+            }
+        }
+        None
+    }
+}
+
+/// Names that cannot be set as defaults — envelope and group-reserved keys.
+const RESERVED_SCOPE_KEYS: &[&str] = &[
+    "type",
+    "when",
+    "depends",
+    "description",
+    "directives",
+    "defaults",
+];
 
 #[derive(Debug)]
 pub struct Error {
@@ -147,22 +216,38 @@ pub fn load_from(dir: &Path) -> Result<Config, Error> {
             dir.display()
         )));
     }
-    load_tool_config(dir)?;
-    let groups = scan(dir)?;
+    let mut global = load_tool_config(dir)?;
+    let groups = scan(dir, &mut global)?;
     let order = order(&groups)?;
     let mut by_name: BTreeMap<String, Group> =
         groups.into_iter().map(|g| (g.name.clone(), g)).collect();
+    for g in by_name.values() {
+        for key in g.defaults.unconsumed() {
+            warn(format!(
+                "{}: default '{key}' was never consumed",
+                g.defaults.site
+            ));
+        }
+    }
+    for key in global.unconsumed() {
+        warn(format!(
+            "{}: default '{key}' was never consumed",
+            global.site
+        ));
+    }
     Ok(Config {
         dir: dir.to_path_buf(),
         groups: order.iter().map(|n| by_name.remove(n).unwrap()).collect(),
     })
 }
 
-/// Parse `keepakonf.yaml`. `remote:`/`version:` are recognized; `defaults:`
-/// fails loudly until the variable system lands; unknown keys warn and are
-/// ignored for forward compatibility.
-fn load_tool_config(dir: &Path) -> Result<(), Error> {
+/// Parse `keepakonf.yaml` into the global default-argument scope.
+/// `remote:`/`version:` are recognized; `defaults:` is the outermost scope
+/// of the cascade; unknown keys warn and are ignored for forward
+/// compatibility.
+fn load_tool_config(dir: &Path) -> Result<Scope, Error> {
     let path = dir.join("keepakonf.yaml");
+    let mut scope = Scope::new(path.display().to_string());
     if !path.is_file() {
         return Err(Error::at(
             &path,
@@ -173,7 +258,7 @@ fn load_tool_config(dir: &Path) -> Result<(), Error> {
     let doc: Value = serde_yaml_ng::from_str(&text)
         .map_err(|e| Error::at(&path, format!("invalid YAML: {e}")))?;
     let map = match doc {
-        Value::Null => return Ok(()),
+        Value::Null => return Ok(scope),
         Value::Mapping(m) => m,
         _ => {
             return Err(Error::at(&path, "expected a YAML map of tool settings"));
@@ -203,14 +288,30 @@ fn load_tool_config(dir: &Path) -> Result<(), Error> {
                 }
             }
             "defaults" => {
-                return Err(Error::at(
-                    &path,
-                    "'defaults:' (config-wide argument defaults) is not implemented \
-                     in this version",
-                ));
+                let Value::Mapping(values) = value else {
+                    return Err(Error::at(&path, "'defaults:' must be a map"));
+                };
+                for (name, v) in values {
+                    let name = name
+                        .as_str()
+                        .ok_or_else(|| Error::at(&path, "non-string key in 'defaults:'"))?;
+                    check_scope_name(&path, name)?;
+                    scope.set(name, v.clone());
+                }
             }
             other => warn(format!("ignoring unknown key '{other}' in keepakonf.yaml")),
         }
+    }
+    Ok(scope)
+}
+
+/// A default-argument name must not shadow an envelope or group key.
+fn check_scope_name(path: &Path, name: &str) -> Result<(), Error> {
+    if RESERVED_SCOPE_KEYS.contains(&name) {
+        return Err(Error::at(
+            path,
+            format!("'{name}' cannot be set as a default — it is a reserved name"),
+        ));
     }
     Ok(())
 }
@@ -233,7 +334,7 @@ fn version_newer(config: &str) -> bool {
 
 /// Collect top-level `*.yaml` files as groups. `.yml` and non-YAML files are
 /// errors; subdirectories are payload space and ignored.
-fn scan(dir: &Path) -> Result<Vec<Group>, Error> {
+fn scan(dir: &Path, global: &mut Scope) -> Result<Vec<Group>, Error> {
     let mut entries: Vec<_> = fs::read_dir(dir)
         .map_err(|e| Error::at(dir, e))?
         .collect::<Result<_, _>>()
@@ -264,14 +365,15 @@ fn scan(dir: &Path) -> Result<Vec<Group>, Error> {
             ));
         }
         let stem = name.trim_end_matches(".yaml");
-        groups.push(parse_group(&path, stem)?);
+        groups.push(parse_group(&path, stem, global)?);
     }
     Ok(groups)
 }
 
 /// A group file is either a bare YAML list of directives or a map with
-/// the reserved keys `description`, `depends`, `directives:`.
-fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
+/// the reserved keys `description`, `depends`, `directives:` — every other
+/// top-level key is a group-level default argument.
+fn parse_group(path: &Path, name: &str, global: &mut Scope) -> Result<Group, Error> {
     let text = fs::read_to_string(path).map_err(|e| Error::at(path, e))?;
     let doc: Value = serde_yaml_ng::from_str(&text)
         .map_err(|e| Error::at(path, format!("invalid YAML: {e}")))?;
@@ -280,6 +382,7 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
         name: name.to_string(),
         description: None,
         depends: Vec::new(),
+        defaults: Scope::new(format!("{} (group '{name}')", path.display())),
         directives: Vec::new(),
     };
     let mut raw_directives = Vec::new();
@@ -316,13 +419,8 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
                         ));
                     }
                     other => {
-                        return Err(Error::at(
-                            path,
-                            format!(
-                                "group-level argument defaults are not implemented \
-                                 in this version (unexpected key '{other}')"
-                            ),
-                        ));
+                        check_scope_name(path, other)?;
+                        group.defaults.set(other, value.clone());
                     }
                 }
             }
@@ -336,7 +434,13 @@ fn parse_group(path: &Path, name: &str) -> Result<Group, Error> {
     }
 
     for (i, raw) in raw_directives.iter().enumerate() {
-        group.directives.push(directive::parse(path, name, i, raw)?);
+        let mut env = Env {
+            group: &mut group.defaults,
+            global,
+        };
+        group
+            .directives
+            .push(directive::parse(path, name, i, raw, &mut env)?);
     }
     Ok(group)
 }

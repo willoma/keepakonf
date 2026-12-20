@@ -174,24 +174,58 @@ fn directive_when_fails_loudly() {
 }
 
 #[test]
-fn group_level_defaults_fail_loudly() {
+fn unconsumed_group_defaults_warn_but_load() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
     write(&dir, "a.yaml", "user: willow\ndirectives: []\n");
     let out = run(&xdg);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("argument defaults"));
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stderr(&out).contains("'user'"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("never consumed"), "{}", stderr(&out));
 }
 
 #[test]
-fn keepakonf_yaml_defaults_fail_loudly() {
+fn unconsumed_keepakonf_yaml_defaults_warn_but_load() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "defaults: {user: willow}\n");
+    write(&dir, "a.yaml", "[]\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stderr(&out).contains("'user'"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("never consumed"), "{}", stderr(&out));
+}
+
+#[test]
+fn reserved_names_cannot_be_defaults() {
+    for yaml in [
+        "defaults: {type: file}\n",
+        "defaults: {when: {hostname: x}}\n",
+    ] {
+        let xdg = tempfile::tempdir().unwrap();
+        let dir = confdir(&xdg);
+        write(&dir, "keepakonf.yaml", yaml);
+        write(&dir, "a.yaml", "[]\n");
+        let out = run(&xdg);
+        assert_eq!(out.status.code(), Some(2), "{yaml}");
+        assert!(
+            stderr(&out).contains("reserved"),
+            "{yaml}: {}",
+            stderr(&out)
+        );
+    }
+}
+
+#[test]
+fn reserved_names_cannot_be_group_defaults() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(&dir, "a.yaml", "type: file\ndirectives: []\n");
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("defaults"));
+    assert!(stderr(&out).contains("reserved"), "{}", stderr(&out));
 }
 
 #[test]
