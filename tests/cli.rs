@@ -74,16 +74,23 @@ fn bare_run_needs_a_config_dir() {
 }
 
 #[test]
-fn group_selection_is_not_implemented() {
+fn unmatched_group_pattern_is_an_error() {
     let xdg = tempfile::tempdir().unwrap();
-    for argv in [vec!["-g", "desktop"], vec!["--group", "desktop"]] {
+    let dir = xdg.path().join("keepakonf");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("keepakonf.yaml"), "").unwrap();
+    std::fs::write(dir.join("base.yaml"), "[]\n").unwrap();
+    for argv in [vec!["-g", "desktop"], vec!["--group", "desk*"]] {
         let out = keepakonf()
             .env("XDG_CONFIG_HOME", xdg.path())
+            .env("HOME", xdg.path())
             .args(&argv)
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(2));
-        assert!(stderr(&out).contains("not implemented"));
+        let stderr = stderr(&out);
+        assert!(stderr.contains("no group matches"), "{stderr}");
+        assert!(stderr.contains("base"), "{stderr}");
     }
 }
 

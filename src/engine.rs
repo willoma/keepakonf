@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::config::Config;
+use crate::config::Group;
 use crate::directive::Verdict;
 
 /// One directive's checked outcome — position-aligned with its group's
@@ -32,8 +32,8 @@ enum Halt {
 }
 
 /// Check every directive in every group — errors never abort the survey.
-pub fn check(cfg: &Config, home: &Path) -> Vec<GroupOutcome> {
-    cfg.groups
+pub fn check(groups: &[&Group], home: &Path) -> Vec<GroupOutcome> {
+    groups
         .iter()
         .map(|g| GroupOutcome {
             name: g.name.clone(),
@@ -84,8 +84,8 @@ pub fn print_report(outcomes: &[GroupOutcome]) {
 /// never touched — and an apply failure aborts the rest of the group.
 /// Sibling groups still apply. Mutated directives are re-checked; success
 /// means everything converged on re-check.
-pub fn apply(cfg: &Config, home: &Path, outcomes: &mut [GroupOutcome]) {
-    for (g, out) in cfg.groups.iter().zip(outcomes.iter_mut()) {
+pub fn apply(groups: &[&Group], home: &Path, outcomes: &mut [GroupOutcome]) {
+    for (g, out) in groups.iter().zip(outcomes.iter_mut()) {
         let blocked = out.outcomes.iter().find_map(|o| match &o.verdict {
             Verdict::Failed(msg) => Some(msg.clone()),
             _ => None,

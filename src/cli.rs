@@ -84,12 +84,15 @@ where
 
 /// The bare run: load → check → report, then apply if asked or confirmed.
 fn check_apply(args: &Args) -> i32 {
-    if !args.group.is_empty() {
-        eprintln!("keepakonf: -g/--group is not implemented in this version");
-        return 2;
-    }
     let cfg = match crate::config::load() {
         Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("keepakonf: {e}");
+            return 2;
+        }
+    };
+    let groups = match crate::config::select(&cfg, &args.group) {
+        Ok(g) => g,
         Err(e) => {
             eprintln!("keepakonf: {e}");
             return 2;
@@ -103,7 +106,7 @@ fn check_apply(args: &Args) -> i32 {
         }
     };
 
-    let mut outcomes = crate::engine::check(&cfg, &home);
+    let mut outcomes = crate::engine::check(&groups, &home);
     if crate::engine::all_conform(&outcomes) {
         println!("everything conforms");
         return 0;
@@ -121,7 +124,7 @@ fn check_apply(args: &Args) -> i32 {
         return 1;
     }
 
-    crate::engine::apply(&cfg, &home, &mut outcomes);
+    crate::engine::apply(&groups, &home, &mut outcomes);
     crate::engine::print_verdicts(&outcomes);
     if crate::engine::all_conform(&outcomes) {
         0

@@ -335,3 +335,85 @@ fn tty_no_apply_never_prompts() {
     assert_eq!(out.status.code(), Some(1));
     assert!(!xdg.path().join(".x").exists());
 }
+
+#[test]
+fn group_selection_matches_case_insensitive_names() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "gtk.yaml", &file_group(".x", "hi"));
+    write(&dir, "other.yaml", &file_group(".y", "yo"));
+    let out = run_args(&xdg, &["-g", "GTK"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("gtk:"), "{stdout}");
+    assert!(!stdout.contains("other:"), "{stdout}");
+}
+
+#[test]
+fn group_selection_matches_glob_patterns() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "desktop.yaml", &file_group(".x", "hi"));
+    write(&dir, "base.yaml", &file_group(".y", "yo"));
+    let out = run_args(&xdg, &["-g", "desk*"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("desktop:"), "{stdout}");
+    assert!(!stdout.contains("base:"), "{stdout}");
+}
+
+#[test]
+fn group_selection_pulls_depends_transitively() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "desk.yaml",
+        "depends: mid\ndirectives:\n- type: file\n  path: .desk\n  content: d\n",
+    );
+    write(
+        &dir,
+        "mid.yaml",
+        "depends: base\ndirectives:\n- type: file\n  path: .mid\n  content: m\n",
+    );
+    write(&dir, "base.yaml", &file_group(".base", "b"));
+    write(&dir, "other.yaml", &file_group(".other", "o"));
+    let out = run_args(&xdg, &["-g", "desk"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    // base → mid → desk in dependency order; other is out of scope.
+    let (base, mid, desk) = (
+        stdout.find("base:").unwrap(),
+        stdout.find("mid:").unwrap(),
+        stdout.find("desk:").unwrap(),
+    );
+    assert!(base < mid && mid < desk, "unexpected order: {stdout}");
+    assert!(!stdout.contains("other:"), "{stdout}");
+}
+
+#[test]
+fn group_selection_scopes_apply() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "a.yaml", &file_group(".x", "hi"));
+    write(&dir, "b.yaml", &file_group(".y", "yo"));
+    let out = run_args(&xdg, &["-g", "a", "-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(xdg.path().join(".x")).unwrap(), "hi");
+    assert!(!xdg.path().join(".y").exists());
+}
+
+#[test]
+fn repeated_group_selection_unions() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "a.yaml", &file_group(".x", "hi"));
+    write(&dir, "b.yaml", &file_group(".y", "yo"));
+    write(&dir, "c.yaml", &file_group(".z", "zz"));
+    let out = run_args(&xdg, &["-g", "a", "-g", "b"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("a:"), "{stdout}");
+    assert!(stdout.contains("b:"), "{stdout}");
+    assert!(!stdout.contains("c:"), "{stdout}");
+}
