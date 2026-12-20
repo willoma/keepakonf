@@ -52,7 +52,7 @@ The mechanism keepakonf uses to apply one kind of resource — e.g. a package-ma
 _Avoid_: provider, driver, module
 
 **Conditional directive**:
-A **Directive** or **Group** carrying a `when` condition — it applies only when the condition matches; hostname in v1, designed to extend.
+A **Directive** or **Group** carrying a `when` condition — it applies only when the condition matches the injected context vars (`hostname`, `distrib`, `family`, `codename`, `confdir`), and is silently skipped otherwise.
 _Avoid_: selector, filter
 
 **Residue**:

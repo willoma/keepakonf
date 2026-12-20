@@ -26,6 +26,9 @@ pub struct Group {
     /// The group's default arguments — its top-level keys other than the
     /// reserved `description`/`depends`/`directives`/`when`.
     pub defaults: Scope,
+    /// Envelope condition — the whole group is skipped when it doesn't
+    /// match; conjoins with each directive's own `when`.
+    pub when: Option<crate::when::Cond>,
     /// The group's directives, in declared order.
     pub directives: Vec<Directive>,
 }
@@ -383,6 +386,7 @@ fn parse_group(path: &Path, name: &str, global: &mut Scope) -> Result<Group, Err
         description: None,
         depends: Vec::new(),
         defaults: Scope::new(format!("{} (group '{name}')", path.display())),
+        when: None,
         directives: Vec::new(),
     };
     let mut raw_directives = Vec::new();
@@ -413,10 +417,9 @@ fn parse_group(path: &Path, name: &str, global: &mut Scope) -> Result<Group, Err
                         };
                     }
                     "when" => {
-                        return Err(Error::at(
-                            path,
-                            "'when' conditions are not implemented in this version",
-                        ));
+                        group.when = Some(
+                            crate::when::Cond::parse(value).map_err(|msg| Error::at(path, msg))?,
+                        );
                     }
                     other => {
                         check_scope_name(path, other)?;

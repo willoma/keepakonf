@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::config::Group;
+use crate::context::Context;
 use crate::directive::{Drift, Verdict};
 
 /// Report verbosity: `-q` prints errors only, `-v` adds conforming
@@ -41,38 +42,48 @@ enum Halt {
 }
 
 /// Check every directive in every group — errors never abort the survey.
-pub fn check(groups: &[&Group], home: &Path) -> Vec<GroupOutcome> {
+/// `when`-conditioned directives are skipped without being checked: the
+/// group's `when` and each directive's `when` conjoin.
+pub fn check(groups: &[&Group], home: &Path, ctx: &Context) -> Vec<GroupOutcome> {
     groups
         .iter()
-        .map(|g| GroupOutcome {
-            name: g.name.clone(),
-            outcomes: g
-                .directives
-                .iter()
-                .map(|d| DirectiveOutcome {
-                    label: d.describe(home),
-                    verdict: d.check(home),
-                    mutated: false,
-                })
-                .collect(),
-            stopped: None,
+        .map(|g| {
+            let group_on = g.when.as_ref().is_none_or(|c| c.matches(ctx));
+            GroupOutcome {
+                name: g.name.clone(),
+                outcomes: g
+                    .directives
+                    .iter()
+                    .map(|d| DirectiveOutcome {
+                        label: d.describe(home),
+                        verdict: if !group_on || d.when.as_ref().is_some_and(|c| !c.matches(ctx)) {
+                            Verdict::Skipped
+                        } else {
+                            d.check(home)
+                        },
+                        mutated: false,
+                    })
+                    .collect(),
+                stopped: None,
+            }
         })
         .collect()
 }
 
-/// True when every directive in every group conforms.
+/// True when every directive in every group conforms — `when`-skipped
+/// directives count as conforming.
 pub fn all_conform(outcomes: &[GroupOutcome]) -> bool {
     outcomes.iter().all(|g| {
         g.outcomes
             .iter()
-            .all(|o| matches!(o.verdict, Verdict::Conforms))
+            .all(|o| matches!(o.verdict, Verdict::Conforms | Verdict::Skipped))
     })
 }
 
 fn show(verdict: &Verdict, verbosity: Verbosity) -> bool {
     match verbosity {
         Verbosity::Quiet => matches!(verdict, Verdict::Failed(_)),
-        Verbosity::Normal => !matches!(verdict, Verdict::Conforms),
+        Verbosity::Normal => !matches!(verdict, Verdict::Conforms | Verdict::Skipped),
         Verbosity::Verbose => true,
     }
 }
@@ -82,6 +93,7 @@ fn outcome_line(outcome: &DirectiveOutcome) -> String {
         Verdict::Conforms => format!("{}: conforms", outcome.label),
         Verdict::Drifted(d) => format!("{}: {}", outcome.label, d.summary),
         Verdict::Failed(msg) => format!("{}: error: {msg}", outcome.label),
+        Verdict::Skipped => format!("{}: skipped", outcome.label),
     }
 }
 
@@ -188,7 +200,7 @@ pub fn print_verdicts(outcomes: &[GroupOutcome], verbosity: Verbosity) {
                 let touched = g.stopped.is_some()
                     || g.outcomes
                         .iter()
-                        .any(|o| o.mutated || !matches!(o.verdict, Verdict::Conforms));
+                        .any(|o| o.mutated || show(&o.verdict, verbosity));
                 if !touched {
                     continue;
                 }
@@ -198,7 +210,7 @@ pub fn print_verdicts(outcomes: &[GroupOutcome], verbosity: Verbosity) {
                     None if g
                         .outcomes
                         .iter()
-                        .all(|o| matches!(o.verdict, Verdict::Conforms)) =>
+                        .all(|o| matches!(o.verdict, Verdict::Conforms | Verdict::Skipped)) =>
                     {
                         println!("{}: converged", g.name)
                     }

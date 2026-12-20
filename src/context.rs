@@ -16,6 +16,20 @@ pub struct Context {
     pub confdir: String,
 }
 
+impl Context {
+    /// A context var by name — the set `when` conditions may test.
+    pub fn get(&self, var: &str) -> Option<&str> {
+        Some(match var {
+            "hostname" => &self.hostname,
+            "distrib" => &self.distrib,
+            "family" => &self.family,
+            "codename" => &self.codename,
+            "confdir" => &self.confdir,
+            _ => return None,
+        })
+    }
+}
+
 const UNKNOWN: &str = "unknown";
 
 /// Gather the context vars for this machine. Values that can't be determined

@@ -114,7 +114,8 @@ fn check_apply(args: &Args) -> i32 {
         crate::engine::Verbosity::Normal
     };
 
-    let mut outcomes = crate::engine::check(&groups, &home);
+    let ctx = crate::context::gather();
+    let mut outcomes = crate::engine::check(&groups, &home, &ctx);
     if crate::engine::all_conform(&outcomes) {
         if verbosity != crate::engine::Verbosity::Quiet {
             println!("everything conforms");
