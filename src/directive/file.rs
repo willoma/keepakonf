@@ -76,7 +76,7 @@ impl File {
 
     /// Existence plus byte-exact content — ownership and mode are unchecked.
     /// A symlink at `path` is drift; a directory or other non-file is an
-    /// error item.
+    /// error.
     pub fn check(&self, home: &Path) -> Verdict {
         let target = self.abs(home);
         let md = match fs::symlink_metadata(&target) {

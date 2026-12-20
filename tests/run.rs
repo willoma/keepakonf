@@ -96,7 +96,7 @@ fn symlink_is_drift() {
 }
 
 #[test]
-fn directory_at_managed_path_is_an_error_item() {
+fn directory_at_managed_path_is_an_error() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "a.yaml", &file_group(".x", "hi"));
@@ -105,7 +105,7 @@ fn directory_at_managed_path_is_an_error_item() {
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(1));
     let stdout = stdout(&out);
-    // The error item doesn't hide the other group's drift.
+    // The error doesn't hide the other group's drift.
     assert!(stdout.contains("is a directory"), "{stdout}");
     assert!(stdout.contains("b:"), "{stdout}");
     assert!(stdout.contains("missing"), "{stdout}");
