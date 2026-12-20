@@ -148,29 +148,42 @@ fn subdirectory_files_are_ignored() {
 }
 
 #[test]
-fn group_when_fails_loudly() {
+fn group_when_with_unknown_var_fails_loudly() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
-    write(&dir, "a.yaml", "when: {hostname: x}\ndirectives: []\n");
+    write(&dir, "a.yaml", "when: {hostnam: x}\ndirectives: []\n");
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("'when'"));
+    assert!(stderr(&out).contains("hostnam"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("a.yaml"), "{}", stderr(&out));
 }
 
 #[test]
-fn directive_when_fails_loudly() {
+fn directive_when_with_unknown_var_fails_loudly() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
     write(
         &dir,
         "a.yaml",
-        "- type: file\n  path: .x\n  content: hi\n  when: {hostname: x}\n",
+        "- type: file\n  path: .x\n  content: hi\n  when: {hostnam: x}\n",
     );
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("'when'"));
+    assert!(stderr(&out).contains("hostnam"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("directive #0"), "{}", stderr(&out));
+}
+
+#[test]
+fn malformed_group_when_fails_loudly() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "");
+    write(&dir, "a.yaml", "when: hostname\ndirectives: []\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("when"), "{}", stderr(&out));
 }
 
 #[test]

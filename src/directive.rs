@@ -7,35 +7,48 @@ use serde_yaml_ng::Value;
 
 use crate::config::{Env, Error};
 
+use crate::when::Cond;
+
 pub use file::File;
 
 /// A parsed directive — the unit of the expected configuration. The `type`
-/// key discriminates; each variant carries that type's validated arguments.
+/// key discriminates; the kind carries that type's validated arguments.
+/// Envelope keys like `when` live on the directive itself, never inside a
+/// kind.
 #[derive(Debug)]
-pub enum Directive {
+pub struct Directive {
+    /// Envelope condition — the engine evaluates it before the directive
+    /// runs; a non-match means the directive is skipped.
+    pub when: Option<Cond>,
+    kind: Kind,
+}
+
+/// The directive's type-specific payload.
+#[derive(Debug)]
+enum Kind {
     File(File),
 }
 
 impl Directive {
     /// Check the live system against this directive.
     pub fn check(&self, home: &Path) -> Verdict {
-        match self {
-            Directive::File(f) => f.check(home),
+        match &self.kind {
+            Kind::File(f) => f.check(home),
         }
     }
 
     /// Mutate the live system toward this directive. Only meaningful on a
     /// drifted directive — check first.
     pub fn apply(&self, home: &Path) -> Result<(), String> {
-        match self {
-            Directive::File(f) => f.apply(home),
+        match &self.kind {
+            Kind::File(f) => f.apply(home),
         }
     }
 
     /// One-line identity for reports — what the directive manages.
     pub fn describe(&self, home: &Path) -> String {
-        match self {
-            Directive::File(f) => PathBuf::from(home).join(&f.path).display().to_string(),
+        match &self.kind {
+            Kind::File(f) => PathBuf::from(home).join(&f.path).display().to_string(),
         }
     }
 }
@@ -50,6 +63,9 @@ pub enum Verdict {
     /// The live state couldn't be determined — not drift; never aborts the
     /// survey.
     Failed(String),
+    /// Conditioned out by `when` — never checked, never applied, never
+    /// counted; listed as skipped under `-v` only.
+    Skipped,
 }
 
 /// What differs between the expected configuration and the live system.
@@ -82,11 +98,6 @@ impl Drift {
 
 /// Directive types known to the schema but landing in a later version.
 const RESERVED_TYPES: &[&str] = &["package", "dconf"];
-
-/// Envelope keys applying to every directive type, unimplemented for now.
-/// (`depends` is group-level only — on a directive it is an unrecognized
-/// argument.)
-const RESERVED_ENVELOPE_KEYS: &[&str] = &["when"];
 
 /// Where a directive sits in the expected configuration — group file, group
 /// name and list index — to build self-explanatory error messages.
@@ -136,17 +147,26 @@ pub(crate) fn parse(
             None => return Err(at.err("'type' must be a string")),
         },
     };
+    let when = match map.iter().find(|(k, _)| k.as_str() == Some("when")) {
+        None => None,
+        Some((_, v)) => Some(Cond::parse(v).map_err(|msg| at.err(msg))?),
+    };
 
-    match ty {
-        "file" => file::parse(&at, map, env).map(Directive::File),
-        ty if RESERVED_TYPES.contains(&ty) => Err(at.err(format!(
-            "directive type '{ty}' is not implemented in this version"
-        ))),
-        ty => Err(at.err(format!(
-            "unknown directive type '{ty}' — known types: file, {}",
-            RESERVED_TYPES.join(", ")
-        ))),
-    }
+    let kind = match ty {
+        "file" => Kind::File(file::parse(&at, map, env)?),
+        ty if RESERVED_TYPES.contains(&ty) => {
+            return Err(at.err(format!(
+                "directive type '{ty}' is not implemented in this version"
+            )));
+        }
+        ty => {
+            return Err(at.err(format!(
+                "unknown directive type '{ty}' — known types: file, {}",
+                RESERVED_TYPES.join(", ")
+            )));
+        }
+    };
+    Ok(Directive { when, kind })
 }
 
 #[cfg(test)]
@@ -192,12 +212,16 @@ mod tests {
     }
 
     #[test]
-    fn reserved_envelope_keys_fail_loudly() {
-        for key in RESERVED_ENVELOPE_KEYS {
-            let yaml = format!("type: file\npath: x\ncontent: y\n{key}: whatever");
-            let err = parse_directive(&yaml).unwrap_err();
-            assert!(err.contains(key), "{key}: {err}");
-            assert!(err.contains("not implemented"), "{key}: {err}");
-        }
+    fn envelope_when_is_parsed() {
+        let d = parse_directive("type: file\npath: x\ncontent: y\nwhen: {hostname: h}").unwrap();
+        assert!(d.when.is_some());
+    }
+
+    #[test]
+    fn malformed_when_is_an_error() {
+        let err =
+            parse_directive("type: file\npath: x\ncontent: y\nwhen: {bogusvar: h}").unwrap_err();
+        assert!(err.contains("bogusvar"), "{err}");
+        assert!(err.contains("directive #0"), "{err}");
     }
 }

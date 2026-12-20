@@ -8,7 +8,7 @@ use serde_yaml_ng::{Mapping, Value};
 use crate::config::{Env, Error};
 use crate::directive::{Drift, Verdict};
 
-use super::{At, RESERVED_ENVELOPE_KEYS};
+use super::At;
 
 /// `type: file` — a full copy under the target user's home.
 #[derive(Debug)]
@@ -31,10 +31,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
     for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "type" | "path" | "content" => {}
-            key if RESERVED_ENVELOPE_KEYS.contains(&key) => {
-                return Err(at.err(format!("'{key}' is not implemented in this version")));
-            }
+            "type" | "when" | "path" | "content" => {}
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"

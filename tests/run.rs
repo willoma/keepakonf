@@ -553,3 +553,94 @@ fn consumed_defaults_do_not_warn() {
     assert_eq!(out.status.code(), Some(0));
     assert!(!stderr(&out).contains("never consumed"), "{}", stderr(&out));
 }
+
+#[test]
+fn when_nonmatching_directive_is_silently_ignored() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  content: hi\n  when: {confdir: /nonexistent/definitely}\n",
+    );
+    // Nothing to report — a skipped directive is not drift.
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(stdout(&out).trim(), "everything conforms");
+    // And apply never touches it.
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(!xdg.path().join(".x").exists());
+}
+
+#[test]
+fn when_matching_directive_runs() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "- type: file\n  path: .x\n  content: hi\n  when: {{confdir: \"{}\"}}\n",
+            dir.display()
+        ),
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(xdg.path().join(".x")).unwrap(), "hi");
+}
+
+#[test]
+fn when_list_of_maps_is_or() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "- type: file\n  path: .x\n  content: hi\n  when: [{{confdir: /nope}}, {{confdir: \"{}\"}}]\n",
+            dir.display()
+        ),
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(xdg.path().join(".x").exists());
+}
+
+#[test]
+fn group_when_and_directive_when_conjoin() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    // Group `when` fails: the directive is skipped even though its own
+    // `when` would match.
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "when: {{confdir: /nonexistent}}\ndirectives:\n- type: file\n  path: .x\n  content: hi\n  when: {{confdir: \"{}\"}}\n",
+            dir.display()
+        ),
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(!xdg.path().join(".x").exists());
+}
+
+#[test]
+fn verbose_lists_skipped_normal_hides_them() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "{}- type: file\n  path: .s\n  content: x\n  when: {{confdir: /nonexistent}}\n",
+            file_group(".y", "yo")
+        ),
+    );
+    let out = run(&xdg);
+    assert!(!stdout(&out).contains("skipped"), "{}", stdout(&out));
+    let out = run_args(&xdg, &["-v"]);
+    let stdout = stdout(&out);
+    assert!(stdout.contains(".s: skipped"), "{stdout}");
+    assert!(stdout.contains(".y: missing"), "{stdout}");
+}
