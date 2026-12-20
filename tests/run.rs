@@ -497,3 +497,59 @@ fn verbose_missing_file_diffs_as_all_added() {
     assert!(stdout.contains("+line1"), "{stdout}");
     assert!(stdout.contains("+line2"), "{stdout}");
 }
+
+#[test]
+fn global_defaults_fill_missing_directive_args() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "defaults: {content: shared}\n");
+    write(&dir, "a.yaml", "- type: file\n  path: .x\n");
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(xdg.path().join(".x")).unwrap(), "shared");
+}
+
+#[test]
+fn group_defaults_override_global_and_directive_wins() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "defaults: {content: global}\n");
+    write(
+        &dir,
+        "a.yaml",
+        "content: group\ndirectives:\n- type: file\n  path: .x\n- type: file\n  path: .y\n  content: own\n",
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    // Group scope beats the global default; the directive's own key wins.
+    assert_eq!(fs::read_to_string(xdg.path().join(".x")).unwrap(), "group");
+    assert_eq!(fs::read_to_string(xdg.path().join(".y")).unwrap(), "own");
+}
+
+#[test]
+fn bad_default_value_fails_the_consumer() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "defaults: {content: {a: b}}\n");
+    write(&dir, "a.yaml", "- type: file\n  path: .x\n");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("'content' must be a scalar"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(stderr(&out).contains("directive #0"), "{}", stderr(&out));
+}
+
+#[test]
+fn consumed_defaults_do_not_warn() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(&dir, "keepakonf.yaml", "defaults: {content: shared}\n");
+    write(&dir, "a.yaml", "- type: file\n  path: .x\n");
+    write(xdg.path(), ".x", "shared");
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!stderr(&out).contains("never consumed"), "{}", stderr(&out));
+}

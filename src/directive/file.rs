@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_yaml_ng::{Mapping, Value};
 
-use crate::config::Error;
+use crate::config::{Env, Error};
 use crate::directive::{Drift, Verdict};
 
 use super::{At, RESERVED_ENVELOPE_KEYS};
@@ -25,24 +25,16 @@ const RESERVED_ARGS: &[&str] = &[
     "source", "mode", "user", "group", "format", "ensure", "fields", "lines", "block",
 ];
 
-/// The `file` directive takes exactly `path:` and `content:` in this version.
-pub(super) fn parse(at: &At, map: &Mapping) -> Result<File, Error> {
-    let mut raw_path: Option<&str> = None;
-    let mut content: Option<&Value> = None;
-    for (key, value) in map {
+/// The `file` directive takes exactly `path:` and `content:` in this
+/// version — each resolves through the argument-defaults cascade.
+pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error> {
+    for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "type" => {}
+            "type" | "path" | "content" => {}
             key if RESERVED_ENVELOPE_KEYS.contains(&key) => {
                 return Err(at.err(format!("'{key}' is not implemented in this version")));
             }
-            "path" => {
-                raw_path = Some(match value.as_str() {
-                    Some(s) => s,
-                    None => return Err(at.err("'path' must be a string")),
-                });
-            }
-            "content" => content = Some(value),
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"
@@ -57,13 +49,16 @@ pub(super) fn parse(at: &At, map: &Mapping) -> Result<File, Error> {
         }
     }
 
-    let path = match raw_path {
+    let path = match env.arg(map, "path") {
         None => return Err(at.err("'file' requires 'path'")),
-        Some(raw) => resolve(raw).map_err(|msg| at.err(msg))?,
+        Some(v) => match v.as_str() {
+            Some(raw) => resolve(raw).map_err(|msg| at.err(msg))?,
+            None => return Err(at.err("'path' must be a string")),
+        },
     };
-    let content = match content {
+    let content = match env.arg(map, "content") {
         None => return Err(at.err("'file' requires 'content'")),
-        Some(value) => scalar(value).ok_or_else(|| at.err("'content' must be a scalar"))?,
+        Some(v) => scalar(&v).ok_or_else(|| at.err("'content' must be a scalar"))?,
     };
     Ok(File { path, content })
 }
@@ -219,16 +214,31 @@ mod tests {
     use super::*;
 
     fn parse_directive(yaml: &str) -> Result<File, String> {
+        parse_directive_env(yaml, &[])
+    }
+
+    /// Parse with extra group-level defaults (name → YAML value).
+    fn parse_directive_env(yaml: &str, group_defaults: &[(&str, &str)]) -> Result<File, String> {
         let raw: Value = serde_yaml_ng::from_str(yaml).unwrap();
         let Value::Mapping(map) = raw else {
             panic!("test input must be a map");
+        };
+        let mut group = crate::config::Scope::new("g");
+        for (name, raw_v) in group_defaults {
+            let v: Value = serde_yaml_ng::from_str(raw_v).unwrap();
+            group.set(*name, v);
+        }
+        let mut global = crate::config::Scope::new("keepakonf.yaml");
+        let mut env = Env {
+            group: &mut group,
+            global: &mut global,
         };
         let at = At {
             path: Path::new("g.yaml"),
             group: "g",
             index: 0,
         };
-        parse(&at, &map).map_err(|e| e.to_string())
+        parse(&at, &map, &mut env).map_err(|e| e.to_string())
     }
 
     #[test]
@@ -312,6 +322,18 @@ mod tests {
                 "{key}: {err}"
             );
         }
+    }
+
+    #[test]
+    fn defaults_fill_missing_args_and_directive_wins() {
+        let f = parse_directive_env("type: file\npath: x", &[("content", "fallback")]).unwrap();
+        assert_eq!(f.content, "fallback");
+        let f = parse_directive_env(
+            "type: file\npath: x\ncontent: own",
+            &[("content", "fallback")],
+        )
+        .unwrap();
+        assert_eq!(f.content, "own");
     }
 
     #[test]
