@@ -72,6 +72,17 @@ pub fn config_dir() -> Result<PathBuf, Error> {
     ))
 }
 
+/// The home directory of the target user — the effective user in this
+/// version (ADR-0003); `user:` targeting lands later.
+pub fn target_home() -> Result<PathBuf, Error> {
+    match env::var_os("HOME").map(PathBuf::from) {
+        Some(home) if home.is_absolute() => Ok(home),
+        _ => Err(Error::new(
+            "cannot locate the target user's home: HOME is not set",
+        )),
+    }
+}
+
 /// Load the config directory from its standard location.
 pub fn load() -> Result<Config, Error> {
     load_from(&config_dir()?)

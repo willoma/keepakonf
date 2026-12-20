@@ -1,3 +1,5 @@
+use std::io::IsTerminal;
+
 use clap::{Parser, Subcommand};
 
 /// Applies the expected configuration declared in the config directory and
@@ -76,19 +78,67 @@ where
             println!("confdir: {}", ctx.confdir);
             0
         }
-        Option::None => match crate::config::load() {
-            Ok(cfg) => {
-                println!("{} group(s) loaded, in dependency order:", cfg.groups.len());
-                for group in &cfg.groups {
-                    println!("  {}", group.name);
-                }
-                0
-            }
-            Err(e) => {
-                eprintln!("keepakonf: {e}");
-                2
-            }
-        },
+        Option::None => check_apply(&args),
+    }
+}
+
+/// The bare run: load → check → report, then apply if asked or confirmed.
+fn check_apply(args: &Args) -> i32 {
+    if !args.group.is_empty() {
+        eprintln!("keepakonf: -g/--group is not implemented in this version");
+        return 2;
+    }
+    let cfg = match crate::config::load() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("keepakonf: {e}");
+            return 2;
+        }
+    };
+    let home = match crate::config::target_home() {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("keepakonf: {e}");
+            return 2;
+        }
+    };
+
+    let mut outcomes = crate::engine::check(&cfg, &home);
+    if crate::engine::all_conform(&outcomes) {
+        println!("everything conforms");
+        return 0;
+    }
+    crate::engine::print_report(&outcomes);
+
+    let do_apply = if args.apply {
+        true
+    } else if args.no_apply || !std::io::stdin().is_terminal() {
+        false
+    } else {
+        prompt_apply()
+    };
+    if !do_apply {
+        return 1;
+    }
+
+    crate::engine::apply(&cfg, &home, &mut outcomes);
+    crate::engine::print_verdicts(&outcomes);
+    if crate::engine::all_conform(&outcomes) {
+        0
+    } else {
+        1
+    }
+}
+
+/// `Apply? [y/N]` — anything but `y`/`yes` declines.
+fn prompt_apply() -> bool {
+    use std::io::Write;
+    eprint!("Apply? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    match std::io::stdin().read_line(&mut answer) {
+        Ok(_) => matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"),
+        Err(_) => false,
     }
 }
 

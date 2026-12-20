@@ -1,7 +1,7 @@
 mod file;
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::Value;
 
@@ -14,6 +14,57 @@ pub use file::File;
 #[derive(Debug)]
 pub enum Directive {
     File(File),
+}
+
+impl Directive {
+    /// Check the live system against this directive.
+    pub fn check(&self, home: &Path) -> Verdict {
+        match self {
+            Directive::File(f) => f.check(home),
+        }
+    }
+
+    /// Mutate the live system toward this directive. Only meaningful on a
+    /// drifted directive — check first.
+    pub fn apply(&self, home: &Path) -> Result<(), String> {
+        match self {
+            Directive::File(f) => f.apply(home),
+        }
+    }
+
+    /// One-line identity for reports — what the directive manages.
+    pub fn describe(&self, home: &Path) -> String {
+        match self {
+            Directive::File(f) => PathBuf::from(home).join(&f.path).display().to_string(),
+        }
+    }
+}
+
+/// The outcome of checking one directive against the live system.
+#[derive(Debug)]
+pub enum Verdict {
+    /// The live system already matches the expected configuration.
+    Conforms,
+    /// The live system differs — the drift says how.
+    Drifted(Drift),
+    /// The live state couldn't be determined — not drift; never aborts the
+    /// survey.
+    Failed(String),
+}
+
+/// What differs between the expected configuration and the live system.
+#[derive(Debug)]
+pub struct Drift {
+    /// One-line description for the report.
+    pub summary: String,
+}
+
+impl Drift {
+    pub(crate) fn new(summary: impl Into<String>) -> Self {
+        Self {
+            summary: summary.into(),
+        }
+    }
 }
 
 /// Directive types known to the schema but landing in a later version.

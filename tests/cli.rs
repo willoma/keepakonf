@@ -60,10 +60,8 @@ fn bare_run_needs_a_config_dir() {
         vec![],
         vec!["-a"],
         vec!["-n"],
-        vec!["-g", "desktop"],
         vec!["--apply"],
         vec!["--no-apply"],
-        vec!["--group", "desktop"],
     ] {
         let out = keepakonf()
             .env("XDG_CONFIG_HOME", xdg.path())
@@ -72,6 +70,20 @@ fn bare_run_needs_a_config_dir() {
             .unwrap();
         assert_eq!(out.status.code(), Some(2));
         assert!(stderr(&out).contains("config directory not found"));
+    }
+}
+
+#[test]
+fn group_selection_is_not_implemented() {
+    let xdg = tempfile::tempdir().unwrap();
+    for argv in [vec!["-g", "desktop"], vec!["--group", "desktop"]] {
+        let out = keepakonf()
+            .env("XDG_CONFIG_HOME", xdg.path())
+            .args(&argv)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(stderr(&out).contains("not implemented"));
     }
 }
 
