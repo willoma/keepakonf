@@ -83,6 +83,55 @@ pub fn target_home() -> Result<PathBuf, Error> {
     }
 }
 
+/// Resolve `-g` patterns into the groups to run: matched groups plus their
+/// transitive `depends`, in dependency order. Empty patterns select all
+/// groups. Patterns are case-insensitive globs (`*`, `?`, `[...]`); a
+/// pattern matching nothing is an operational error.
+pub fn select<'a>(cfg: &'a Config, patterns: &[String]) -> Result<Vec<&'a Group>, Error> {
+    const OPTS: glob::MatchOptions = glob::MatchOptions {
+        case_sensitive: false,
+        require_literal_separator: false,
+        require_literal_leading_dot: false,
+    };
+
+    let mut wanted: BTreeSet<&str> = BTreeSet::new();
+    for raw in patterns {
+        let pat = glob::Pattern::new(raw)
+            .map_err(|e| Error::new(format!("invalid group pattern '{raw}': {e}")))?;
+        let matched: Vec<&str> = cfg
+            .groups
+            .iter()
+            .filter(|g| pat.matches_with(&g.name, OPTS))
+            .map(|g| g.name.as_str())
+            .collect();
+        if matched.is_empty() {
+            let names: Vec<&str> = cfg.groups.iter().map(|g| g.name.as_str()).collect();
+            return Err(Error::new(format!(
+                "no group matches '{raw}' — available groups: {}",
+                names.join(", ")
+            )));
+        }
+        wanted.extend(matched);
+    }
+
+    // Pull `depends` chains transitively.
+    let by_name: BTreeMap<&str, &Group> = cfg.groups.iter().map(|g| (g.name.as_str(), g)).collect();
+    let mut queue: Vec<&str> = wanted.iter().copied().collect();
+    while let Some(name) = queue.pop() {
+        for dep in &by_name[name].depends {
+            if wanted.insert(dep) {
+                queue.push(dep);
+            }
+        }
+    }
+
+    Ok(cfg
+        .groups
+        .iter()
+        .filter(|g| patterns.is_empty() || wanted.contains(g.name.as_str()))
+        .collect())
+}
+
 /// Load the config directory from its standard location.
 pub fn load() -> Result<Config, Error> {
     load_from(&config_dir()?)
