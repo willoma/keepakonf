@@ -1,7 +1,16 @@
 use std::path::Path;
 
 use crate::config::Group;
-use crate::directive::Verdict;
+use crate::directive::{Drift, Verdict};
+
+/// Report verbosity: `-q` prints errors only, `-v` adds conforming
+/// directives and unified diffs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verbosity {
+    Quiet,
+    Normal,
+    Verbose,
+}
 
 /// One directive's checked outcome — position-aligned with its group's
 /// `directives`.
@@ -56,25 +65,57 @@ pub fn all_conform(outcomes: &[GroupOutcome]) -> bool {
     outcomes.iter().all(|g| {
         g.outcomes
             .iter()
-            .all(|i| matches!(i.verdict, Verdict::Conforms))
+            .all(|o| matches!(o.verdict, Verdict::Conforms))
     })
 }
 
-/// Print the drift report: non-conforming outcomes grouped by group in run
-/// order; conforming outcomes — and conforming groups — are hidden.
-pub fn print_report(outcomes: &[GroupOutcome]) {
+fn show(verdict: &Verdict, verbosity: Verbosity) -> bool {
+    match verbosity {
+        Verbosity::Quiet => matches!(verdict, Verdict::Failed(_)),
+        Verbosity::Normal => !matches!(verdict, Verdict::Conforms),
+        Verbosity::Verbose => true,
+    }
+}
+
+fn outcome_line(outcome: &DirectiveOutcome) -> String {
+    match &outcome.verdict {
+        Verdict::Conforms => format!("{}: conforms", outcome.label),
+        Verdict::Drifted(d) => format!("{}: {}", outcome.label, d.summary),
+        Verdict::Failed(msg) => format!("{}: error: {msg}", outcome.label),
+    }
+}
+
+fn print_detail(outcome: &DirectiveOutcome) {
+    if let Verdict::Drifted(drift) = &outcome.verdict
+        && let Some(expected) = &drift.expected
+    {
+        for line in unified_diff(outcome_live(drift), expected) {
+            println!("    {line}");
+        }
+    }
+}
+
+fn outcome_live(drift: &Drift) -> &str {
+    drift.live.as_deref().unwrap_or("")
+}
+
+/// Print the drift report: non-conforming directives grouped by group in run
+/// order; conforming directives — and conforming groups — are hidden at
+/// normal verbosity.
+pub fn print_report(outcomes: &[GroupOutcome], verbosity: Verbosity) {
     for g in outcomes {
         let mut header = Some(g.name.as_str());
         for outcome in &g.outcomes {
-            let line = match &outcome.verdict {
-                Verdict::Conforms => continue,
-                Verdict::Drifted(d) => format!("{}: {}", outcome.label, d.summary),
-                Verdict::Failed(msg) => format!("{}: error: {msg}", outcome.label),
-            };
+            if !show(&outcome.verdict, verbosity) {
+                continue;
+            }
             if let Some(name) = header.take() {
                 println!("{name}:");
             }
-            println!("  {line}");
+            println!("  {}", outcome_line(outcome));
+            if verbosity == Verbosity::Verbose {
+                print_detail(outcome);
+            }
         }
     }
 }
@@ -122,33 +163,250 @@ pub fn apply(groups: &[&Group], home: &Path, outcomes: &mut [GroupOutcome]) {
 /// After apply: per-group verdict — `converged`, `blocked: <err>`,
 /// `aborted: <err>`, or the remaining drift and errors listed under the
 /// group name.
-pub fn print_verdicts(outcomes: &[GroupOutcome]) {
+pub fn print_verdicts(outcomes: &[GroupOutcome], verbosity: Verbosity) {
     for g in outcomes {
-        let touched = g.stopped.is_some()
-            || g.outcomes
-                .iter()
-                .any(|i| i.mutated || !matches!(i.verdict, Verdict::Conforms));
-        if !touched {
+        match verbosity {
+            Verbosity::Quiet => {
+                let failures: Vec<&DirectiveOutcome> = g
+                    .outcomes
+                    .iter()
+                    .filter(|o| matches!(o.verdict, Verdict::Failed(_)))
+                    .collect();
+                if g.stopped.is_none() && failures.is_empty() {
+                    continue;
+                }
+                match &g.stopped {
+                    Some(Halt::Blocked(err)) => println!("{}: blocked: {err}", g.name),
+                    Some(Halt::Aborted(err)) => println!("{}: aborted: {err}", g.name),
+                    None => println!("{}:", g.name),
+                }
+                for outcome in failures {
+                    println!("  {}", outcome_line(outcome));
+                }
+            }
+            Verbosity::Normal | Verbosity::Verbose => {
+                let touched = g.stopped.is_some()
+                    || g.outcomes
+                        .iter()
+                        .any(|o| o.mutated || !matches!(o.verdict, Verdict::Conforms));
+                if !touched {
+                    continue;
+                }
+                match &g.stopped {
+                    Some(Halt::Blocked(err)) => println!("{}: blocked: {err}", g.name),
+                    Some(Halt::Aborted(err)) => println!("{}: aborted: {err}", g.name),
+                    None if g
+                        .outcomes
+                        .iter()
+                        .all(|o| matches!(o.verdict, Verdict::Conforms)) =>
+                    {
+                        println!("{}: converged", g.name)
+                    }
+                    None => println!("{}:", g.name),
+                }
+                for outcome in &g.outcomes {
+                    if !show(&outcome.verdict, verbosity) {
+                        continue;
+                    }
+                    println!("  {}", outcome_line(outcome));
+                    if verbosity == Verbosity::Verbose {
+                        print_detail(outcome);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Minimal unified diff (3 lines of context) from `live` to `expected`.
+/// Emitted under `-v` for drift that carries content detail.
+fn unified_diff(live: &str, expected: &str) -> Vec<String> {
+    let a = split_lines(live);
+    let b = split_lines(expected);
+    let (n, m) = (a.len(), b.len());
+
+    let mut dp = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i][j] = if a[i] == b[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Op {
+        Eq,
+        Del,
+        Ins,
+    }
+    let mut ops = Vec::with_capacity(n + m);
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if a[i] == b[j] {
+            ops.push(Op::Eq);
+            i += 1;
+            j += 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            ops.push(Op::Del);
+            i += 1;
+        } else {
+            ops.push(Op::Ins);
+            j += 1;
+        }
+    }
+    while i < n {
+        ops.push(Op::Del);
+        i += 1;
+    }
+    while j < m {
+        ops.push(Op::Ins);
+        j += 1;
+    }
+
+    const CTX: usize = 3;
+    let mut hunks: Vec<(usize, usize)> = Vec::new();
+    for (idx, op) in ops.iter().enumerate() {
+        if *op == Op::Eq {
             continue;
         }
-        match &g.stopped {
-            Some(Halt::Blocked(err)) => println!("{}: blocked: {err}", g.name),
-            Some(Halt::Aborted(err)) => println!("{}: aborted: {err}", g.name),
-            None if g
-                .outcomes
-                .iter()
-                .all(|i| matches!(i.verdict, Verdict::Conforms)) =>
-            {
-                println!("{}: converged", g.name)
-            }
-            None => println!("{}:", g.name),
+        match hunks.last_mut() {
+            Some(h) if idx <= h.1 + CTX => h.1 = (idx + 1 + CTX).min(ops.len()),
+            _ => hunks.push((idx.saturating_sub(CTX), (idx + 1 + CTX).min(ops.len()))),
         }
-        for outcome in &g.outcomes {
-            match &outcome.verdict {
-                Verdict::Conforms => {}
-                Verdict::Drifted(d) => println!("  {}: {}", outcome.label, d.summary),
-                Verdict::Failed(msg) => println!("  {}: error: {msg}", outcome.label),
+    }
+    if hunks.is_empty() {
+        return Vec::new();
+    }
+
+    let mut lines = vec!["--- live".to_string(), "+++ expected".to_string()];
+    for &(s, e) in &hunks {
+        let mut consumed_a = 0;
+        let mut consumed_b = 0;
+        for op in &ops[..s] {
+            match op {
+                Op::Eq => {
+                    consumed_a += 1;
+                    consumed_b += 1;
+                }
+                Op::Del => consumed_a += 1,
+                Op::Ins => consumed_b += 1,
             }
         }
+        let (mut count_a, mut count_b) = (0, 0);
+        for op in &ops[s..e] {
+            match op {
+                Op::Eq => {
+                    count_a += 1;
+                    count_b += 1;
+                }
+                Op::Del => count_a += 1,
+                Op::Ins => count_b += 1,
+            }
+        }
+        let start_a = if count_a > 0 {
+            consumed_a + 1
+        } else {
+            consumed_a
+        };
+        let start_b = if count_b > 0 {
+            consumed_b + 1
+        } else {
+            consumed_b
+        };
+        lines.push(format!("@@ -{start_a},{count_a} +{start_b},{count_b} @@"));
+
+        let (mut ai, mut bi) = (consumed_a, consumed_b);
+        for op in &ops[s..e] {
+            match op {
+                Op::Eq => {
+                    lines.push(format!(" {}", a[ai].0));
+                    if !a[ai].1 {
+                        lines.push("\\ No newline at end of file".to_string());
+                    }
+                    ai += 1;
+                    bi += 1;
+                }
+                Op::Del => {
+                    lines.push(format!("-{}", a[ai].0));
+                    if !a[ai].1 {
+                        lines.push("\\ No newline at end of file".to_string());
+                    }
+                    ai += 1;
+                }
+                Op::Ins => {
+                    lines.push(format!("+{}", b[bi].0));
+                    if !b[bi].1 {
+                        lines.push("\\ No newline at end of file".to_string());
+                    }
+                    bi += 1;
+                }
+            }
+        }
+    }
+    lines
+}
+
+/// Split into `(text, has_trailing_newline)` tokens so newline-only changes
+/// diff as changed lines.
+fn split_lines(s: &str) -> Vec<(&str, bool)> {
+    s.split_inclusive('\n')
+        .map(|chunk| match chunk.strip_suffix('\n') {
+            Some(text) => (text, true),
+            None => (chunk, false),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unified_diff_single_change() {
+        let diff = unified_diff("alpha\nbeta\ngamma\n", "alpha\ndelta\ngamma\n");
+        let text = diff.join("\n");
+        assert!(text.contains("--- live"));
+        assert!(text.contains("+++ expected"));
+        assert!(text.contains("@@ -1,3 +1,3 @@"));
+        assert!(text.contains("-beta"));
+        assert!(text.contains("+delta"));
+        assert!(text.contains(" alpha"));
+    }
+
+    #[test]
+    fn unified_diff_insert_and_delete() {
+        let diff = unified_diff("a\nb\nc\n", "a\nx\ny\nc\n").join("\n");
+        assert!(diff.contains("@@ -1,3 +1,4 @@"), "{diff}");
+        assert!(diff.contains("-b"), "{diff}");
+        assert!(diff.contains("+x"), "{diff}");
+        assert!(diff.contains("+y"), "{diff}");
+    }
+
+    #[test]
+    fn unified_diff_missing_file_is_all_additions() {
+        let diff = unified_diff("", "a\nb\n").join("\n");
+        assert!(diff.contains("@@ -0,0 +1,2 @@"), "{diff}");
+        assert!(diff.contains("+a\n+b"), "{diff}");
+    }
+
+    #[test]
+    fn unified_diff_trailing_newline_change() {
+        let diff = unified_diff("a\nb", "a\nb\n").join("\n");
+        assert!(diff.contains("-b"), "{diff}");
+        assert!(diff.contains("\\ No newline at end of file"), "{diff}");
+        assert!(diff.contains("+b"), "{diff}");
+    }
+
+    #[test]
+    fn unified_diff_distant_changes_make_separate_hunks() {
+        let live = (0..20).map(|i| format!("l{i}\n")).collect::<String>();
+        let mut expected = live.clone();
+        expected = expected.replacen("l0", "E0", 1);
+        expected = expected.replacen("l19", "E19", 1);
+        let diff = unified_diff(&live, &expected).join("\n");
+        assert_eq!(diff.matches("@@").count(), 4, "{diff}"); // two hunk headers
     }
 }

@@ -106,12 +106,22 @@ fn check_apply(args: &Args) -> i32 {
         }
     };
 
+    let verbosity = if args.quiet {
+        crate::engine::Verbosity::Quiet
+    } else if args.verbose {
+        crate::engine::Verbosity::Verbose
+    } else {
+        crate::engine::Verbosity::Normal
+    };
+
     let mut outcomes = crate::engine::check(&groups, &home);
     if crate::engine::all_conform(&outcomes) {
-        println!("everything conforms");
+        if verbosity != crate::engine::Verbosity::Quiet {
+            println!("everything conforms");
+        }
         return 0;
     }
-    crate::engine::print_report(&outcomes);
+    crate::engine::print_report(&outcomes, verbosity);
 
     let do_apply = if args.apply {
         true
@@ -125,7 +135,7 @@ fn check_apply(args: &Args) -> i32 {
     }
 
     crate::engine::apply(&groups, &home, &mut outcomes);
-    crate::engine::print_verdicts(&outcomes);
+    crate::engine::print_verdicts(&outcomes, verbosity);
     if crate::engine::all_conform(&outcomes) {
         0
     } else {

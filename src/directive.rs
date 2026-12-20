@@ -57,13 +57,26 @@ pub enum Verdict {
 pub struct Drift {
     /// One-line description for the report.
     pub summary: String,
+    /// Live content as read at check time, for `-v` diffs. `None` when the
+    /// target is absent or not textual.
+    pub live: Option<String>,
+    /// Expected content, for `-v` diffs.
+    pub expected: Option<String>,
 }
 
 impl Drift {
     pub(crate) fn new(summary: impl Into<String>) -> Self {
         Self {
             summary: summary.into(),
+            live: None,
+            expected: None,
         }
+    }
+
+    pub(crate) fn with_content(mut self, live: Option<String>, expected: Option<String>) -> Self {
+        self.live = live;
+        self.expected = expected;
+        self
     }
 }
 
