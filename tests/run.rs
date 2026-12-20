@@ -248,6 +248,32 @@ fn apply_failure_aborts_its_group_only() {
     assert_eq!(fs::read_to_string(xdg.path().join(".y")).unwrap(), "yo");
 }
 
+#[test]
+fn check_failure_blocks_the_whole_group() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    write(
+        &dir,
+        "a.yaml",
+        &format!(
+            "{}{}",
+            file_group("blocker/child", "hi"),
+            file_group("skipped", "x")
+        ),
+    );
+    write(&dir, "b.yaml", &file_group(".y", "yo"));
+    // `blocker` is a regular file — blocker/child can't be checked, so the
+    // whole group is blocked: `skipped` must not be applied either.
+    write(xdg.path(), "blocker", "not a dir");
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("a: blocked"), "{stdout}");
+    assert!(stdout.contains("b: converged"), "{stdout}");
+    assert!(!xdg.path().join("skipped").exists());
+    assert_eq!(fs::read_to_string(xdg.path().join(".y")).unwrap(), "yo");
+}
+
 /// Run `keepakonf <args>` under a pseudo-TTY via `script(1)`, feeding `input`
 /// to its stdin. Returns None when `script` is unavailable.
 fn run_tty(xdg: &TempDir, args: &[&str], input: &str) -> Option<Output> {

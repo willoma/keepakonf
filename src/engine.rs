@@ -17,8 +17,18 @@ pub struct DirectiveOutcome {
 pub struct GroupOutcome {
     pub name: String,
     pub outcomes: Vec<DirectiveOutcome>,
-    /// An apply failure aborted this group — remaining drift untouched.
-    aborted: Option<String>,
+    /// Apply didn't fully run this group.
+    stopped: Option<Halt>,
+}
+
+/// Why apply didn't fully run a group — a group is applied whole or not at
+/// all.
+enum Halt {
+    /// A directive couldn't be checked — the group was never touched.
+    Blocked(String),
+    /// An apply failure stopped the group mid-way — remaining drift
+    /// untouched.
+    Aborted(String),
 }
 
 /// Check every directive in every group — errors never abort the survey.
@@ -36,7 +46,7 @@ pub fn check(cfg: &Config, home: &Path) -> Vec<GroupOutcome> {
                     mutated: false,
                 })
                 .collect(),
-            aborted: None,
+            stopped: None,
         })
         .collect()
 }
@@ -69,20 +79,35 @@ pub fn print_report(outcomes: &[GroupOutcome]) {
     }
 }
 
-/// Apply every drifted directive, in run order. A failure aborts its group
-/// only — sibling groups still apply. Mutated directives are re-checked;
-/// success means everything converged on re-check.
+/// Apply drifted directives, in run order. A group is applied whole or not
+/// at all: a directive that couldn't be checked blocks the group — it is
+/// never touched — and an apply failure aborts the rest of the group.
+/// Sibling groups still apply. Mutated directives are re-checked; success
+/// means everything converged on re-check.
 pub fn apply(cfg: &Config, home: &Path, outcomes: &mut [GroupOutcome]) {
     for (g, out) in cfg.groups.iter().zip(outcomes.iter_mut()) {
+        let blocked = out.outcomes.iter().find_map(|o| match &o.verdict {
+            Verdict::Failed(msg) => Some(msg.clone()),
+            _ => None,
+        });
+        if let Some(msg) = blocked
+            && out
+                .outcomes
+                .iter()
+                .any(|o| matches!(o.verdict, Verdict::Drifted(_)))
+        {
+            out.stopped = Some(Halt::Blocked(msg));
+            continue;
+        }
         for (i, outcome) in out.outcomes.iter_mut().enumerate() {
-            if out.aborted.is_some() || !matches!(outcome.verdict, Verdict::Drifted(_)) {
+            if out.stopped.is_some() || !matches!(outcome.verdict, Verdict::Drifted(_)) {
                 continue;
             }
             match g.directives[i].apply(home) {
                 Ok(()) => outcome.mutated = true,
                 Err(e) => {
                     outcome.verdict = Verdict::Failed(e.clone());
-                    out.aborted = Some(e);
+                    out.stopped = Some(Halt::Aborted(e));
                 }
             }
         }
@@ -94,19 +119,21 @@ pub fn apply(cfg: &Config, home: &Path, outcomes: &mut [GroupOutcome]) {
     }
 }
 
-/// After apply: per-group verdict — `converged`, `aborted: <err>`, or the
-/// remaining drift and errors listed under the group name.
+/// After apply: per-group verdict — `converged`, `blocked: <err>`,
+/// `aborted: <err>`, or the remaining drift and errors listed under the
+/// group name.
 pub fn print_verdicts(outcomes: &[GroupOutcome]) {
     for g in outcomes {
-        let touched = g.aborted.is_some()
+        let touched = g.stopped.is_some()
             || g.outcomes
                 .iter()
                 .any(|i| i.mutated || !matches!(i.verdict, Verdict::Conforms));
         if !touched {
             continue;
         }
-        match &g.aborted {
-            Some(err) => println!("{}: aborted: {err}", g.name),
+        match &g.stopped {
+            Some(Halt::Blocked(err)) => println!("{}: blocked: {err}", g.name),
+            Some(Halt::Aborted(err)) => println!("{}: aborted: {err}", g.name),
             None if g
                 .outcomes
                 .iter()
