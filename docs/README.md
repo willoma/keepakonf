@@ -8,3 +8,5 @@
 - [`design/`](design/) — design notes ahead of the spec tickets they feed.
 - [`research/`](research/) — research notes from design tickets.
 - [`agents/`](agents/) — how agents should consume this repo's docs.
+- [`release.md`](release.md) — how a release is cut: cargo-release plus
+  the tag-triggered CI build that publishes the binaries.
