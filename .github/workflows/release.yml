@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # ubuntu-22.04 pins the glibc floor for the dynamic build (glibc 2.35)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Install musl toolchain
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Check tag matches Cargo.toml version
+        run: |
+          ver="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          [ "$GITHUB_REF_NAME" = "v$ver" ] || {
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $ver"
+            exit 1
+          }
+      - name: Build binaries
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-gnu
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+      - name: Package
+        run: |
+          for spec in "gnu glibc" "musl static"; do
+            set -- $spec
+            name="keepakonf-x86_64-$2-$GITHUB_REF_NAME"
+            mkdir "$name"
+            cp "target/x86_64-unknown-linux-$1/release/keepakonf" "$name/keepakonf"
+            tar -czf "$name.tar.gz" "$name"
+          done
+          sha256sum keepakonf-*.tar.gz > sha256sums.txt
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes keepakonf-*.tar.gz sha256sums.txt

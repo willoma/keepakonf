@@ -46,3 +46,9 @@ keepakonf reads **one** config directory: `$XDG_CONFIG_HOME/keepakonf` (`~/.conf
 Planned beyond v1: additional faces in the same binary (TUI, then GUI), drift notifications, Flatpak/Snap/AppImage sources, KDE and other settings backends, hardware-based conditionals, secrets handling, and cookbook sharing. See the map's *Not yet specified* section.
 
 Development is engine-first: the check/apply engine plus a minimal CLI, then directives implemented one by one — a first version may ship with a single directive type.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and the release
+process, and [docs/](docs/README.md) for the design notes, ADRs and
+research behind the spec tickets.
