@@ -4,6 +4,8 @@
 
 keepakonf ensures that the expected configuration is applied to your Linux system. You describe your system in YAML — packages, files in `/etc`, dotfiles, dconf settings — and keepakonf applies it, then can verify the system still matches.
 
+**User documentation** for what keepakonf ships — the config directory, directives, CLI: <https://willoma.github.io/keepakonf>
+
 ## Principles
 
 - **One binary.** keepakonf is a single precompiled Rust binary. On a fresh distribution, download it and run it against a config directory or a git repository — nothing else to install.

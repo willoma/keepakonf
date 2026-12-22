@@ -1,2 +1,3 @@
 .devin/config.local.json
 /target
+/book/

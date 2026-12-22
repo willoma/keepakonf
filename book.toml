@@ -1,0 +1,10 @@
+[book]
+title = "keepakonf"
+description = "User documentation for keepakonf"
+src = "docs/user"
+language = "en"
+
+[output.html]
+site-url = "/keepakonf/"
+git-repository-url = "https://github.com/willoma/keepakonf"
+edit-url-template = "https://github.com/willoma/keepakonf/edit/main/{path}"
