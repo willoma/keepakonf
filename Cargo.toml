@@ -1,6 +1,6 @@
 [package]
 name = "keepakonf"
-version = "0.0.1"
+version = "0.0.3"
 edition = "2024"
 description = "Applies a user-declared expected configuration to a personal Linux system"
 

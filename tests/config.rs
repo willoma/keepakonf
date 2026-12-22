@@ -293,7 +293,7 @@ fn bad_directive_names_group_index_and_key() {
     write(
         &dir,
         "base.yaml",
-        "- type: file\n  path: .x\n  content: hi\n- type: file\n  path: .y\n  content: yo\n  mode: '0644'\n",
+        "- type: file\n  path: .x\n  content: hi\n- type: file\n  path: .y\n  content: yo\n  format: 'ini'\n",
     );
     let out = run(&xdg);
     assert_eq!(out.status.code(), Some(2));
@@ -301,7 +301,7 @@ fn bad_directive_names_group_index_and_key() {
     assert!(stderr.contains("base.yaml"), "{stderr}");
     assert!(stderr.contains("group 'base'"), "{stderr}");
     assert!(stderr.contains("directive #1"), "{stderr}");
-    assert!(stderr.contains("'mode'"), "{stderr}");
+    assert!(stderr.contains("'format'"), "{stderr}");
     assert!(stderr.contains("not implemented"), "{stderr}");
 }
 

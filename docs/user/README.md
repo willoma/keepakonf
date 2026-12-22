@@ -6,7 +6,7 @@ keepakonf. You write the expected configuration as YAML files in one
 [config directory](config-directory.md); keepakonf checks the system against
 it and, when asked, makes the system conform.
 
-This manual documents keepakonf as of version 0.0.2. What is implemented so
+This manual documents keepakonf as of version 0.0.3. What is implemented so
 far is deliberately small: a single directive type,
 [`file`](directives/file.md), managing files under your home directory.
 System scope and the other directive types are part of the design but not

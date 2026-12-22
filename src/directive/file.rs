@@ -16,22 +16,27 @@ pub struct File {
     /// Normalized path relative to the target user's home — never empty,
     /// never escapes home.
     pub path: PathBuf,
-    /// Verbatim content to place (scalars in their string form).
-    pub content: String,
+    /// Verbatim content to place — the inline scalar or the payload file's
+    /// bytes.
+    pub content: Vec<u8>,
+    /// Declared permissions, when `mode:` is set — compared and applied
+    /// exactly (`& 0o777`).
+    pub mode: Option<u32>,
 }
 
 /// `file` arguments known to the schema but landing in a later version.
 const RESERVED_ARGS: &[&str] = &[
-    "source", "mode", "user", "group", "format", "ensure", "fields", "lines", "block",
+    "user", "group", "format", "ensure", "fields", "lines", "block",
 ];
 
-/// The `file` directive takes exactly `path:` and `content:` in this
-/// version — each resolves through the argument-defaults cascade.
+/// The `file` directive takes `path:` plus `content:` or `source:` (mutually
+/// exclusive), and an optional `mode:` — each resolves through the
+/// argument-defaults cascade.
 pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error> {
     for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "type" | "when" | "path" | "content" => {}
+            "type" | "when" | "path" | "content" | "source" | "mode" => {}
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"
@@ -40,7 +45,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
             key => {
                 return Err(at.err(format!(
                     "unrecognized argument '{key}' for type 'file' \
-                     (known arguments: path, content)"
+                     (known arguments: path, content, source, mode)"
                 )));
             }
         }
@@ -53,11 +58,28 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
             None => return Err(at.err("'path' must be a string")),
         },
     };
-    let content = match env.arg(map, "content") {
-        None => return Err(at.err("'file' requires 'content'")),
-        Some(v) => scalar(&v).ok_or_else(|| at.err("'content' must be a scalar"))?,
+    let content = match (env.arg(map, "content"), env.arg(map, "source")) {
+        (Some(_), Some(_)) => {
+            return Err(at.err("'content' and 'source' are mutually exclusive"));
+        }
+        (None, None) => return Err(at.err("'file' requires 'content' or 'source'")),
+        (Some(v), None) => scalar(&v)
+            .map(String::into_bytes)
+            .ok_or_else(|| at.err("'content' must be a scalar"))?,
+        (None, Some(v)) => match v.as_str() {
+            Some(raw) => read_source(raw, at).map_err(|msg| at.err(msg))?,
+            None => return Err(at.err("'source' must be a string")),
+        },
     };
-    Ok(File { path, content })
+    let mode = match env.arg(map, "mode") {
+        None => None,
+        Some(v) => Some(parse_mode(&v).map_err(|msg| at.err(msg))?),
+    };
+    Ok(File {
+        path,
+        content,
+        mode,
+    })
 }
 
 impl File {
@@ -66,17 +88,18 @@ impl File {
         home.join(&self.path)
     }
 
-    /// Existence plus byte-exact content — ownership and mode are unchecked.
-    /// A symlink at `path` is drift; a directory or other non-file is an
-    /// error.
+    /// Existence plus byte-exact content — ownership is unchecked; mode is
+    /// checked only when `mode:` is declared. A symlink at `path` is drift;
+    /// a directory or other non-file is an error.
     pub fn check(&self, home: &Path) -> Verdict {
         let target = self.abs(home);
         let md = match fs::symlink_metadata(&target) {
             Ok(md) => md,
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                return Verdict::Drifted(
-                    Drift::new("missing").with_content(None, Some(self.content.clone())),
-                );
+                return Verdict::Drifted(Drift::new("missing").with_content(
+                    None,
+                    Some(String::from_utf8_lossy(&self.content).into_owned()),
+                ));
             }
             Err(e) => return Verdict::Failed(format!("cannot stat {target:?}: {e}")),
         };
@@ -95,19 +118,42 @@ impl File {
                 format!("{target:?} is not a regular file")
             });
         }
+        let mut drift = Vec::new();
+        let mut detail = None;
         match fs::read(&target) {
-            Ok(bytes) if bytes == self.content.as_bytes() => Verdict::Conforms,
-            Ok(bytes) => Verdict::Drifted(Drift::new("content differs").with_content(
-                Some(String::from_utf8_lossy(&bytes).into_owned()),
-                Some(self.content.clone()),
-            )),
-            Err(e) => Verdict::Failed(format!("cannot read {target:?}: {e}")),
+            Ok(bytes) => {
+                if bytes != self.content {
+                    drift.push("content differs".to_string());
+                    detail = Some((
+                        Some(String::from_utf8_lossy(&bytes).into_owned()),
+                        Some(String::from_utf8_lossy(&self.content).into_owned()),
+                    ));
+                }
+            }
+            Err(e) => return Verdict::Failed(format!("cannot read {target:?}: {e}")),
+        }
+        if let Some(mode) = self.mode {
+            let live = md.permissions().mode() & 0o777;
+            if live != mode {
+                drift.push(format!("mode is {live:04o}, expected {mode:04o}"));
+            }
+        }
+        match drift.as_slice() {
+            [] => Verdict::Conforms,
+            parts => {
+                let mut d = Drift::new(parts.join(", "));
+                if let Some((live, expected)) = detail {
+                    d = d.with_content(live, expected);
+                }
+                Verdict::Drifted(d)
+            }
         }
     }
 
     /// Atomic write: temp file in the target directory, then rename. Parent
-    /// dirs are created `0755 & ~umask`; a new file lands `0644 & ~umask`; an
-    /// existing file keeps its mode; a symlink is replaced by the real file.
+    /// dirs are created `0755 & ~umask`; a declared `mode:` is applied
+    /// exactly, otherwise a new file lands `0644 & ~umask` and an existing
+    /// file keeps its mode; a symlink is replaced by the real file.
     /// No backups.
     pub fn apply(&self, home: &Path) -> Result<(), String> {
         let target = self.abs(home);
@@ -133,6 +179,7 @@ impl File {
             .ok()
             .filter(|m| m.is_file())
             .map(|m| m.permissions().mode() & 0o777);
+        let effective_mode = self.mode.or(existing_mode);
 
         let name = target
             .file_name()
@@ -144,11 +191,11 @@ impl File {
             let mut f = OpenOptions::new()
                 .write(true)
                 .create_new(true)
-                .mode(existing_mode.unwrap_or(0o644))
+                .mode(effective_mode.unwrap_or(0o644))
                 .open(&tmp)?;
-            f.write_all(self.content.as_bytes())?;
+            f.write_all(&self.content)?;
             f.sync_all()?;
-            if let Some(mode) = existing_mode {
+            if let Some(mode) = effective_mode {
                 f.set_permissions(fs::Permissions::from_mode(mode))?;
             }
             fs::rename(&tmp, &target)
@@ -206,6 +253,55 @@ fn resolve(raw: &str) -> Result<PathBuf, String> {
     Ok(out)
 }
 
+/// Read a `source:` payload — a path resolved under the config directory
+/// (the group file's parent), read at load time.
+fn read_source(raw: &str, at: &At) -> Result<Vec<u8>, String> {
+    if raw.starts_with('/') {
+        return Err("'source' must be a path relative to the config directory".into());
+    }
+    if raw.starts_with('~') {
+        return Err("'~' paths are not supported for 'source'".into());
+    }
+    let mut rel = PathBuf::new();
+    for comp in Path::new(raw).components() {
+        match comp {
+            Component::CurDir => {}
+            Component::Normal(part) => rel.push(part),
+            Component::ParentDir => {
+                if !rel.pop() {
+                    return Err("'source' escapes the config directory".into());
+                }
+            }
+            _ => unreachable!("relative path has no root or prefix"),
+        }
+    }
+    if rel.as_os_str().is_empty() {
+        return Err("'source' must not be empty".into());
+    }
+    let confdir = at.path.parent().unwrap_or(Path::new("."));
+    let path = confdir.join(&rel);
+    fs::read(&path).map_err(|e| format!("cannot read source {path:?}: {e}"))
+}
+
+/// A `mode:` argument — a string of octal digits (`"600"`, `"0600"`),
+/// `0o777` at most.
+fn parse_mode(v: &Value) -> Result<u32, String> {
+    let Value::String(s) = v else {
+        return Err("'mode' must be a string of octal digits".into());
+    };
+    let digits = s.trim();
+    if digits.is_empty() || !digits.chars().all(|c| ('0'..='7').contains(&c)) {
+        return Err(format!(
+            "'mode' must be a string of octal digits, got '{s}'"
+        ));
+    }
+    let mode = u32::from_str_radix(digits, 8).expect("digits are octal");
+    if mode > 0o777 {
+        return Err(format!("'mode' must not exceed 0o777, got '{s}'"));
+    }
+    Ok(mode)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +312,16 @@ mod tests {
 
     /// Parse with extra group-level defaults (name → YAML value).
     fn parse_directive_env(yaml: &str, group_defaults: &[(&str, &str)]) -> Result<File, String> {
+        parse_at(yaml, group_defaults, Path::new("g.yaml"))
+    }
+
+    /// Parse as if `group_path` were the group file — its parent stands in
+    /// for the config directory, so `source:` resolves inside it.
+    fn parse_at(
+        yaml: &str,
+        group_defaults: &[(&str, &str)],
+        group_path: &Path,
+    ) -> Result<File, String> {
         let raw: Value = serde_yaml_ng::from_str(yaml).unwrap();
         let Value::Mapping(map) = raw else {
             panic!("test input must be a map");
@@ -231,7 +337,7 @@ mod tests {
             global: &mut global,
         };
         let at = At {
-            path: Path::new("g.yaml"),
+            path: group_path,
             group: "g",
             index: 0,
         };
@@ -242,7 +348,7 @@ mod tests {
     fn relative_path_resolves_under_home() {
         let f = parse_directive("type: file\npath: .config/x\ncontent: hi").unwrap();
         assert_eq!(f.path, PathBuf::from(".config/x"));
-        assert_eq!(f.content, "hi");
+        assert_eq!(f.content, b"hi".to_vec());
     }
 
     #[test]
@@ -294,9 +400,75 @@ mod tests {
     #[test]
     fn scalar_content_uses_its_string_form() {
         let f = parse_directive("type: file\npath: x\ncontent: 42").unwrap();
-        assert_eq!(f.content, "42");
+        assert_eq!(f.content, b"42".to_vec());
         let f = parse_directive("type: file\npath: x\ncontent: true").unwrap();
-        assert_eq!(f.content, "true");
+        assert_eq!(f.content, b"true".to_vec());
+    }
+
+    #[test]
+    fn source_reads_payload_from_the_config_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("files")).unwrap();
+        fs::write(dir.path().join("files/gitconfig"), "payload").unwrap();
+        let f = parse_at(
+            "type: file\npath: x\nsource: files/gitconfig",
+            &[],
+            &dir.path().join("g.yaml"),
+        )
+        .unwrap();
+        assert_eq!(f.content, b"payload".to_vec());
+    }
+
+    #[test]
+    fn source_bad_paths_are_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        for (src, needle) in [
+            ("/etc/passwd", "relative"),
+            ("~/x", "~"),
+            ("'~'", "~"),
+            ("../x", "escapes"),
+            ("''", "empty"),
+            ("missing.txt", "cannot read source"),
+        ] {
+            let yaml = format!("type: file\npath: x\nsource: {src}");
+            let err = parse_at(&yaml, &[], &dir.path().join("g.yaml")).unwrap_err();
+            assert!(err.contains(needle), "{src}: {err}");
+        }
+    }
+
+    #[test]
+    fn content_and_source_are_mutually_exclusive() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("p"), "x").unwrap();
+        let err = parse_at(
+            "type: file\npath: x\ncontent: y\nsource: p",
+            &[],
+            &dir.path().join("g.yaml"),
+        )
+        .unwrap_err();
+        assert!(err.contains("mutually exclusive"), "{err}");
+    }
+
+    #[test]
+    fn mode_parses_octal_digits() {
+        let f = parse_directive("type: file\npath: x\ncontent: y\nmode: \"600\"").unwrap();
+        assert_eq!(f.mode, Some(0o600));
+        let f = parse_directive("type: file\npath: x\ncontent: y\nmode: \"0644\"").unwrap();
+        assert_eq!(f.mode, Some(0o644));
+    }
+
+    #[test]
+    fn bad_modes_are_errors() {
+        for mode in ["888", "1000", "u+rw", "''", "600x"] {
+            let yaml = format!("type: file\npath: x\ncontent: y\nmode: \"{mode}\"");
+            let err = parse_directive(&yaml).unwrap_err();
+            assert!(err.contains("'mode'"), "{mode}: {err}");
+        }
+        for mode in ["600", "0o600", "true"] {
+            let yaml = format!("type: file\npath: x\ncontent: y\nmode: {mode}");
+            let err = parse_directive(&yaml).unwrap_err();
+            assert!(err.contains("string"), "{mode}: {err}");
+        }
     }
 
     #[test]
@@ -324,13 +496,13 @@ mod tests {
     #[test]
     fn defaults_fill_missing_args_and_directive_wins() {
         let f = parse_directive_env("type: file\npath: x", &[("content", "fallback")]).unwrap();
-        assert_eq!(f.content, "fallback");
+        assert_eq!(f.content, b"fallback".to_vec());
         let f = parse_directive_env(
             "type: file\npath: x\ncontent: own",
             &[("content", "fallback")],
         )
         .unwrap();
-        assert_eq!(f.content, "own");
+        assert_eq!(f.content, b"own".to_vec());
     }
 
     #[test]

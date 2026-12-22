@@ -11,7 +11,8 @@ disk, then renames it over the target — nothing ever reads a partial write.
 A failed write removes the temporary file.
 
 - Missing parent directories are created (`0755 & ~umask`).
-- A new file lands `0644 & ~umask`; an existing file keeps its mode.
+- A declared [`mode:`](directives/file.md) is applied exactly; otherwise a
+  new file lands `0644 & ~umask` and an existing file keeps its mode.
 - A symlink at the path is replaced by the real file — the link is not
   followed.
 - A directory, or any non-regular file, at the path is an error.
