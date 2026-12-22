@@ -4,6 +4,7 @@
 
 ---
 
+- [Installation](installation.md)
 - [The config directory](config-directory.md)
 - [Groups](groups.md)
 - [Conditions](conditions.md)
