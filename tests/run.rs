@@ -644,3 +644,96 @@ fn verbose_lists_skipped_normal_hides_them() {
     assert!(stdout.contains(".s: skipped"), "{stdout}");
     assert!(stdout.contains(".y: missing"), "{stdout}");
 }
+
+#[test]
+fn source_payload_is_applied() {
+    let xdg = tempfile::tempdir().unwrap();
+    let dir = confdir(&xdg);
+    fs::create_dir(dir.join("files")).unwrap();
+    write(&dir.join("files"), "gitconfig", "payload\n");
+    write(
+        &dir,
+        "a.yaml",
+        "- type: file\n  path: .x\n  source: files/gitconfig\n",
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        fs::read_to_string(xdg.path().join(".x")).unwrap(),
+        "payload\n"
+    );
+}
+
+#[test]
+fn source_escaping_config_dir_is_a_load_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  source: ../outside\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("escapes"), "{}", stderr(&out));
+}
+
+#[test]
+fn content_and_source_together_is_a_load_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  content: y\n  source: p\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("mutually exclusive"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn mode_is_written_and_repaired() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  content: hi\n  mode: \"600\"\n",
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let mode = fs::metadata(xdg.path().join(".x"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn differing_mode_is_drift_and_apply_fixes() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  content: hi\n  mode: \"600\"\n",
+    );
+    let x = xdg.path().join(".x");
+    write(xdg.path(), ".x", "hi");
+    fs::set_permissions(&x, fs::Permissions::from_mode(0o644)).unwrap();
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stdout(&out).contains("mode is 0644, expected 0600"),
+        "{}",
+        stdout(&out)
+    );
+    let out = run_args(&xdg, &["-a"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        fs::metadata(&x).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}

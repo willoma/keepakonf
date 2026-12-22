@@ -14,7 +14,7 @@ fn version() {
     assert!(out.status.success());
     assert_eq!(
         String::from_utf8_lossy(&out.stdout).trim(),
-        "keepakonf 0.0.1"
+        format!("keepakonf {}", env!("CARGO_PKG_VERSION"))
     );
 }
 
