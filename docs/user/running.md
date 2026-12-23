@@ -21,6 +21,27 @@ Then:
 - **off a TTY** (a pipe, a script, cron), it never applies and never asks:
   the run is a report. Use `-a` for unattended apply.
 
+## System scope and elevation
+
+Most directives are **user scope** — they manage the account keepakonf
+runs as. Some are **system scope**: they change the system itself (files
+under `/etc`, packages) and need root. For those, keepakonf asks for
+privileges through an elevation tool already installed — `pkexec`,
+`sudo`, `doas`, or `run0`, whichever is found first.
+
+At most one prompt per run, before work begins. A check prompts only when
+a target cannot be read unprivileged; an apply prompts whenever the run
+will change the system.
+
+- `sudo keepakonf` skips elevation entirely — but then *everything* runs
+  as root, including user scope (root's config directory, root's files),
+  so prefer running as your normal account.
+- With no elevation tool, or a headless run that cannot prompt, user scope
+  proceeds and system-scope directives report *not applied: elevation
+  unavailable* — the run never hangs.
+- Under `pkexec`, the first elevation may install a polkit policy so
+  prompts name keepakonf and are remembered for a few minutes — optional.
+
 ## Flags
 
 | flag | effect |
