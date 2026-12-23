@@ -11,6 +11,6 @@ is a YAML map:
 
 `file` is the only directive type implemented in this version. `package` and
 `dconf` belong to the schema but error as *not implemented in this version*;
-any other type name is an unknown-type error listing the known types.
+any other type name is an unknown-type error.
 
 - [`file`](file.md)
