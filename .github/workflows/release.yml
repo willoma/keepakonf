@@ -11,12 +11,17 @@ jobs:
   release:
     # ubuntu-22.04 pins the glibc floor for the dynamic build (glibc 2.35)
     runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
       - name: Install musl toolchain
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Check tag matches Cargo.toml version
