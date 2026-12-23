@@ -82,129 +82,138 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
     })
 }
 
+/// Existence plus byte-exact content at `target` — ownership is unchecked;
+/// mode is checked only when declared. A symlink at `target` is drift; a
+/// directory or other non-file is an error. Shared by user scope (target
+/// under home) and the system helper's `FullCopy` op (ADR-0002).
+pub(crate) fn check_target(target: &Path, content: &[u8], mode: Option<u32>) -> Verdict {
+    let md = match fs::symlink_metadata(target) {
+        Ok(md) => md,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Verdict::Drifted(
+                Drift::new("missing")
+                    .with_content(None, Some(String::from_utf8_lossy(content).into_owned())),
+            );
+        }
+        Err(e) => return Verdict::Failed(format!("cannot stat {target:?}: {e}")),
+    };
+    let ft = md.file_type();
+    if ft.is_symlink() {
+        let summary = match fs::read_link(target) {
+            Ok(dest) => format!("is a symlink -> {}", dest.display()),
+            Err(_) => "is a symlink".to_string(),
+        };
+        return Verdict::Drifted(Drift::new(summary));
+    }
+    if !ft.is_file() {
+        return Verdict::Failed(if ft.is_dir() {
+            format!("{target:?} is a directory")
+        } else {
+            format!("{target:?} is not a regular file")
+        });
+    }
+    let mut drift = Vec::new();
+    let mut detail = None;
+    match fs::read(target) {
+        Ok(bytes) => {
+            if bytes != content {
+                drift.push("content differs".to_string());
+                detail = Some((
+                    Some(String::from_utf8_lossy(&bytes).into_owned()),
+                    Some(String::from_utf8_lossy(content).into_owned()),
+                ));
+            }
+        }
+        Err(e) => return Verdict::Failed(format!("cannot read {target:?}: {e}")),
+    }
+    if let Some(mode) = mode {
+        let live = md.permissions().mode() & 0o777;
+        if live != mode {
+            drift.push(format!("mode is {live:04o}, expected {mode:04o}"));
+        }
+    }
+    match drift.as_slice() {
+        [] => Verdict::Conforms,
+        parts => {
+            let mut d = Drift::new(parts.join(", "));
+            if let Some((live, expected)) = detail {
+                d = d.with_content(live, expected);
+            }
+            Verdict::Drifted(d)
+        }
+    }
+}
+
 impl File {
     /// The absolute managed path — `path` relative to `home`.
     fn abs(&self, home: &Path) -> PathBuf {
         home.join(&self.path)
     }
 
-    /// Existence plus byte-exact content — ownership is unchecked; mode is
-    /// checked only when `mode:` is declared. A symlink at `path` is drift;
-    /// a directory or other non-file is an error.
+    /// Existence plus byte-exact content — see `check_target`.
     pub fn check(&self, home: &Path) -> Verdict {
-        let target = self.abs(home);
-        let md = match fs::symlink_metadata(&target) {
-            Ok(md) => md,
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                return Verdict::Drifted(Drift::new("missing").with_content(
-                    None,
-                    Some(String::from_utf8_lossy(&self.content).into_owned()),
-                ));
-            }
-            Err(e) => return Verdict::Failed(format!("cannot stat {target:?}: {e}")),
-        };
-        let ft = md.file_type();
-        if ft.is_symlink() {
-            let summary = match fs::read_link(&target) {
-                Ok(dest) => format!("is a symlink -> {}", dest.display()),
-                Err(_) => "is a symlink".to_string(),
-            };
-            return Verdict::Drifted(Drift::new(summary));
-        }
-        if !ft.is_file() {
-            return Verdict::Failed(if ft.is_dir() {
-                format!("{target:?} is a directory")
-            } else {
-                format!("{target:?} is not a regular file")
-            });
-        }
-        let mut drift = Vec::new();
-        let mut detail = None;
-        match fs::read(&target) {
-            Ok(bytes) => {
-                if bytes != self.content {
-                    drift.push("content differs".to_string());
-                    detail = Some((
-                        Some(String::from_utf8_lossy(&bytes).into_owned()),
-                        Some(String::from_utf8_lossy(&self.content).into_owned()),
-                    ));
-                }
-            }
-            Err(e) => return Verdict::Failed(format!("cannot read {target:?}: {e}")),
-        }
-        if let Some(mode) = self.mode {
-            let live = md.permissions().mode() & 0o777;
-            if live != mode {
-                drift.push(format!("mode is {live:04o}, expected {mode:04o}"));
-            }
-        }
-        match drift.as_slice() {
-            [] => Verdict::Conforms,
-            parts => {
-                let mut d = Drift::new(parts.join(", "));
-                if let Some((live, expected)) = detail {
-                    d = d.with_content(live, expected);
-                }
-                Verdict::Drifted(d)
-            }
-        }
+        check_target(&self.abs(home), &self.content, self.mode)
     }
 
-    /// Atomic write: temp file in the target directory, then rename. Parent
-    /// dirs are created `0755 & ~umask`; a declared `mode:` is applied
-    /// exactly, otherwise a new file lands `0644 & ~umask` and an existing
-    /// file keeps its mode; a symlink is replaced by the real file.
-    /// No backups.
+    /// Atomic write — see `apply_target`.
     pub fn apply(&self, home: &Path) -> Result<(), String> {
-        let target = self.abs(home);
-        let parent = target.parent().expect("path is never the root");
-
-        let mut missing = Vec::new();
-        let mut dir = parent;
-        while !dir.is_dir() {
-            if dir.exists() {
-                return Err(format!("{dir:?} is not a directory"));
-            }
-            missing.push(dir.to_path_buf());
-            dir = dir.parent().expect("filesystem root always exists");
-        }
-        for d in missing.iter().rev() {
-            DirBuilder::new()
-                .mode(0o755)
-                .create(d)
-                .map_err(|e| format!("cannot create {d:?}: {e}"))?;
-        }
-
-        let existing_mode = fs::symlink_metadata(&target)
-            .ok()
-            .filter(|m| m.is_file())
-            .map(|m| m.permissions().mode() & 0o777);
-        let effective_mode = self.mode.or(existing_mode);
-
-        let name = target
-            .file_name()
-            .expect("path is never empty")
-            .to_string_lossy();
-        let tmp = parent.join(format!(".{name}.keepakonf-{}", std::process::id()));
-
-        let result = (|| -> std::io::Result<()> {
-            let mut f = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(effective_mode.unwrap_or(0o644))
-                .open(&tmp)?;
-            f.write_all(&self.content)?;
-            f.sync_all()?;
-            if let Some(mode) = effective_mode {
-                f.set_permissions(fs::Permissions::from_mode(mode))?;
-            }
-            fs::rename(&tmp, &target)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        result.map_err(|e| format!("cannot write {target:?}: {e}"))
+        apply_target(&self.abs(home), &self.content, self.mode)
     }
+}
+
+/// Atomic write: temp file in the target directory, then rename. Parent
+/// dirs are created `0755 & ~umask`; a declared mode is applied exactly,
+/// otherwise a new file lands `0644 & ~umask` and an existing file keeps
+/// its mode; a symlink is replaced by the real file. No backups.
+pub(crate) fn apply_target(target: &Path, content: &[u8], mode: Option<u32>) -> Result<(), String> {
+    let Some(parent) = target.parent() else {
+        return Err(format!("{target:?} has no parent directory"));
+    };
+
+    let mut missing = Vec::new();
+    let mut dir = parent;
+    while !dir.is_dir() {
+        if dir.exists() {
+            return Err(format!("{dir:?} is not a directory"));
+        }
+        missing.push(dir.to_path_buf());
+        dir = dir.parent().expect("filesystem root always exists");
+    }
+    for d in missing.iter().rev() {
+        DirBuilder::new()
+            .mode(0o755)
+            .create(d)
+            .map_err(|e| format!("cannot create {d:?}: {e}"))?;
+    }
+
+    let existing_mode = fs::symlink_metadata(target)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.permissions().mode() & 0o777);
+    let effective_mode = mode.or(existing_mode);
+
+    let Some(name) = target.file_name().map(|n| n.to_string_lossy()) else {
+        return Err(format!("{target:?} has no file name"));
+    };
+    let tmp = parent.join(format!(".{name}.keepakonf-{}", std::process::id()));
+
+    let result = (|| -> std::io::Result<()> {
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(effective_mode.unwrap_or(0o644))
+            .open(&tmp)?;
+        f.write_all(content)?;
+        f.sync_all()?;
+        if let Some(mode) = effective_mode {
+            f.set_permissions(fs::Permissions::from_mode(mode))?;
+        }
+        fs::rename(&tmp, target)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result.map_err(|e| format!("cannot write {target:?}: {e}"))
 }
 
 /// A YAML scalar in its string form — what `content:` is written as.

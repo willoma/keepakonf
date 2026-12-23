@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::io::IsTerminal;
 
 use clap::{Parser, Subcommand};
@@ -57,6 +58,14 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    let argv: Vec<std::ffi::OsString> = argv.into_iter().map(Into::into).collect();
+    // The system helper's re-exec flag — internal, never in help (ADR-0002).
+    if argv
+        .get(1)
+        .is_some_and(|a| a == OsStr::new(crate::elevate::HELPER_ARG))
+    {
+        return crate::elevate::serve();
+    }
     let args = Args::parse_from(argv);
 
     match args.command {

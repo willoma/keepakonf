@@ -10,6 +10,7 @@ use crate::config::{Env, Error};
 use crate::when::Cond;
 
 pub use file::File;
+pub(crate) use file::{apply_target, check_target};
 
 /// A parsed directive — the unit of the expected configuration. The `type`
 /// key discriminates; the kind carries that type's validated arguments.
@@ -43,6 +44,13 @@ impl Directive {
         match &self.kind {
             Kind::File(f) => f.apply(home),
         }
+    }
+
+    /// System-scope operations this directive needs the helper to execute
+    /// as root — empty while no kind declares any (`file` rejects absolute
+    /// paths at parse; #55 wires it into the helper chain).
+    pub fn system_ops(&self, _home: &Path) -> Vec<crate::elevate::SysOp> {
+        Vec::new()
     }
 
     /// One-line identity for reports — what the directive manages.
