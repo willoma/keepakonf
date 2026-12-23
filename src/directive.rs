@@ -152,8 +152,13 @@ pub(crate) fn parse(
         Some((_, v)) => Some(Cond::parse(v).map_err(|msg| at.err(msg))?),
     };
 
+    // Kinds receive arguments only — envelope keys are consumed by dispatch.
+    let mut args = map.clone();
+    args.remove("type");
+    args.remove("when");
+
     let kind = match ty {
-        "file" => Kind::File(file::parse(&at, map, env)?),
+        "file" => Kind::File(file::parse(&at, &args, env)?),
         ty if RESERVED_TYPES.contains(&ty) => {
             return Err(at.err(format!(
                 "directive type '{ty}' is not implemented in this version"
