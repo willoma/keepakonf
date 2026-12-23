@@ -11,6 +11,7 @@
 //! replaces stdio, not the message set.
 
 use std::env;
+use std::fmt;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -103,14 +104,7 @@ fn pick(is_root: bool, available: impl Fn(Frontend) -> bool) -> Elevation {
 
 /// Effective uid 0, read from /proc — no libc dependency.
 fn is_root() -> bool {
-    fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find(|l| l.starts_with("Uid:"))
-                .and_then(|l| l.split_whitespace().nth(2).map(str::to_owned))
-        })
-        .is_some_and(|euid| euid == "0")
+    crate::users::euid() == Some(0)
 }
 
 /// True when `program` is an executable file on PATH.
@@ -130,12 +124,23 @@ fn on_path(program: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum SysOp {
     /// A **full copy** at an absolute path — verbatim content, optional
-    /// mode.
+    /// mode. `owner` chowns the placed file (and any parent dirs the write
+    /// creates) — a `user:`/`~user` file lands owned by that account, not
+    /// root; `None` lands root:root.
     FullCopy {
         path: PathBuf,
         content: Vec<u8>,
         mode: Option<u32>,
+        owner: Option<Owner>,
     },
+}
+
+/// What a root-mediated write chowns to — `None` keeps the writer's uid
+/// or gid (root's, under elevation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Owner {
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
 }
 
 impl SysOp {
@@ -148,6 +153,19 @@ impl SysOp {
                 Ok(_) => false,
                 Err(e) => e.kind() != io::ErrorKind::NotFound,
             },
+        }
+    }
+
+    /// Check without the helper — the parent-side read for ops the
+    /// preflight found unrestricted.
+    fn check_local(&self) -> Verdict {
+        match self {
+            SysOp::FullCopy {
+                path,
+                content,
+                mode,
+                ..
+            } => crate::directive::check_target(path, content, *mode),
         }
     }
 
@@ -167,18 +185,21 @@ impl SysOp {
                 path,
                 content,
                 mode,
+                ..
             } => crate::directive::check_target(path, content, *mode).into(),
         }
     }
 
-    /// Root-side apply — same atomic write as user scope.
+    /// Root-side apply — same atomic write as user scope, chowned to
+    /// `owner` when set.
     fn apply(&self) -> Result<(), String> {
         match self {
             SysOp::FullCopy {
                 path,
                 content,
                 mode,
-            } => crate::directive::apply_target(path, content, *mode),
+                owner,
+            } => crate::directive::apply_target(path, content, *mode, *owner),
         }
     }
 }
@@ -207,6 +228,105 @@ pub fn need(ops: &[SysOp], will_apply: bool) -> Need {
         Need::Apply
     } else {
         Need::None
+    }
+}
+
+/// The run's system-scope executor — ops go through a lazily spawned
+/// helper; a spawn failure degrades to clean errors instead of aborting
+/// the run. Checks an idle `System` can satisfy unprivileged never touch
+/// the helper.
+pub struct System {
+    elevation: Elevation,
+    interactive: bool,
+    state: State,
+}
+
+enum State {
+    /// No spawn attempted yet — checks run locally, apply spawns.
+    Idle,
+    /// The helper is live — every op goes over the wire.
+    Live(Helper),
+    /// Spawn or transport failed — every op reports this.
+    Down(String),
+}
+
+impl System {
+    /// The preflight entry point: elevate before any work when a declared
+    /// op's check needs root or the run certainly applies (ADR-0002).
+    /// Otherwise stay idle — checks probe locally and the helper spawns
+    /// on first apply.
+    pub fn preflight(ops: &[SysOp], will_apply: bool, interactive: bool) -> System {
+        let mut sys = System {
+            elevation: decide(),
+            interactive,
+            state: State::Idle,
+        };
+        if need(ops, will_apply) != Need::None {
+            let _ = sys.ensure();
+        }
+        sys
+    }
+
+    /// Spawn the helper if not attempted — errors stick: a `Down` system
+    /// reports the same failure for every later op.
+    fn ensure(&mut self) -> Result<&mut Helper, &str> {
+        if let State::Idle = self.state {
+            self.state = match Helper::spawn(self.elevation, self.interactive) {
+                Ok(h) => State::Live(h),
+                Err(e) => State::Down(format!("elevation unavailable ({e}); run `sudo keepakonf`")),
+            };
+        }
+        match &mut self.state {
+            State::Live(h) => Ok(h),
+            State::Down(e) => Err(e.as_str()),
+            State::Idle => unreachable!(),
+        }
+    }
+
+    /// A helper failure — the system goes `Down` and every later op
+    /// reports it instead of retrying a dead transport.
+    fn down(&mut self, err: impl fmt::Display) -> String {
+        let msg = format!("system helper: {err}");
+        self.state = State::Down(msg.clone());
+        msg
+    }
+
+    /// Check one system op — locally when the read is unrestricted and
+    /// no helper is up; through the helper otherwise (a live helper
+    /// checks everything, for the uniform as-root view). A restricted
+    /// read with no working helper reports the stored failure.
+    pub fn check(&mut self, op: &SysOp) -> Verdict {
+        if !matches!(self.state, State::Live(_)) && !op.check_needs_root() {
+            return op.check_local();
+        }
+        if matches!(self.state, State::Idle) {
+            let _ = self.ensure();
+        }
+        match &self.state {
+            State::Down(e) => return Verdict::Failed(e.clone()),
+            State::Idle => unreachable!("ensure either lives or goes down"),
+            State::Live(_) => {}
+        }
+        let State::Live(h) = &mut self.state else {
+            unreachable!()
+        };
+        match h.check(op) {
+            Ok(v) => v.into(),
+            Err(e) => Verdict::Failed(self.down(e)),
+        }
+    }
+
+    /// Apply one system op — always through the helper: spawning on
+    /// demand, `Down` reporting *not applied*.
+    pub fn apply(&mut self, op: &SysOp) -> Result<(), String> {
+        let h = match self.ensure() {
+            Err(e) => return Err(format!("not applied: {e}")),
+            Ok(h) => h,
+        };
+        match h.apply(op) {
+            Ok(inner) => inner,
+            Err(e) => Err(self.down(e)),
+        }
     }
 }
 
@@ -504,6 +624,7 @@ mod tests {
             path: PathBuf::from("/definitely/missing/target"),
             content: b"x".to_vec(),
             mode: None,
+            owner: None,
         }];
         assert_eq!(need(&ops, true), Need::Apply);
     }
@@ -514,6 +635,7 @@ mod tests {
             path: PathBuf::from("/definitely/missing/target"),
             content: b"x".to_vec(),
             mode: None,
+            owner: None,
         }];
         assert_eq!(need(&ops, false), Need::None);
     }
@@ -533,6 +655,7 @@ mod tests {
             path,
             content: b"x".to_vec(),
             mode: None,
+            owner: None,
         }];
         assert_eq!(need(&ops, false), Need::Check);
     }
@@ -543,6 +666,7 @@ mod tests {
             path: PathBuf::from("/etc/motd"),
             content: b"hi".to_vec(),
             mode: Some(0o644),
+            owner: None,
         });
         let back: Request = serde_json::from_str(&serde_json::to_string(&req).unwrap()).unwrap();
         assert!(matches!(back, Request::Check(_)));

@@ -29,6 +29,35 @@ fn file_group(path: &str, content: &str) -> String {
     format!("- type: file\n  path: {path}\n  content: {content}\n")
 }
 
+/// A fake `sudo` — logs its argv, skips its own leading flags, execs the
+/// rest. The helper ends up running unprivileged but through the real
+/// protocol; `{LOG}` becomes the argv log's path.
+const FAKE_SUDO: &str = r#"#!/bin/sh
+printf '%s\n' "$@" >> "{LOG}"
+while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
+exec "$@"
+"#;
+
+/// A tempdir usable as PATH holding only the fake `sudo`; `argv.log`
+/// inside records invocations.
+fn sudo_only_dir() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let sudo = dir.path().join("sudo");
+    fs::write(
+        &sudo,
+        FAKE_SUDO.replace("{LOG}", &dir.path().join("argv.log").display().to_string()),
+    )
+    .unwrap();
+    fs::set_permissions(&sudo, fs::Permissions::from_mode(0o755)).unwrap();
+    dir
+}
+
+/// True when the test process runs as root — permission-based
+/// expectations don't hold then.
+fn as_root() -> bool {
+    keepakonf::users::euid() == Some(0)
+}
+
 fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
@@ -736,4 +765,312 @@ fn differing_mode_is_drift_and_apply_fixes() {
         fs::metadata(&x).unwrap().permissions().mode() & 0o777,
         0o600
     );
+}
+
+#[test]
+fn absolute_path_checks_locally_without_elevation() {
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &file_group(&target.display().to_string(), "hi"),
+    );
+    // No front-end on PATH at all — a missing target needs no elevation.
+    let empty = tempfile::tempdir().unwrap();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", empty.path())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains(&format!("{}: missing", target.display())),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn absolute_path_applies_through_the_helper() {
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &format!(
+            "{}\n  mode: \"600\"\n",
+            file_group(&target.display().to_string(), "hi").trim_end()
+        ),
+    );
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(&target).unwrap(), "hi");
+    assert_eq!(
+        fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(stdout(&out).contains("sys: converged"), "{}", stdout(&out));
+}
+
+#[test]
+fn apply_without_frontend_reports_elevation_unavailable() {
+    if as_root() {
+        return;
+    }
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &file_group(&target.display().to_string(), "hi"),
+    );
+    let empty = tempfile::tempdir().unwrap();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", empty.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(
+        stdout.contains("not applied: elevation unavailable"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("sudo keepakonf"), "{stdout}");
+    assert!(!target.exists());
+}
+
+#[test]
+fn restricted_system_read_reports_cleanly_through_helper() {
+    if as_root() {
+        return;
+    }
+    let xdg = tempfile::tempdir().unwrap();
+    let locked = xdg.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    let target = locked.join("f");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &file_group(&target.display().to_string(), "hi"),
+    );
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    // The read is restricted even for the fake-unprivileged helper —
+    // the run must report a clean error, not crash or prompt.
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-n")
+        .output()
+        .unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("error:"), "{}", stdout(&out));
+}
+
+#[test]
+fn skipped_system_directive_never_elevates() {
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &format!(
+            "- type: file\n  path: {}\n  content: hi\n  when: {{confdir: /nonexistent/definitely}}\n",
+            target.display()
+        ),
+    );
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(
+        !front.path().join("argv.log").exists(),
+        "a skipped directive must not spawn the helper"
+    );
+}
+
+#[test]
+fn tilde_user_resolves_under_that_users_home() {
+    if as_root() {
+        return;
+    }
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        "- type: file\n  path: ~root/x\n  content: hi\n",
+    );
+    // Unprivileged, /root can't even be stat'ed — through the helper
+    // (fake, still unprivileged) the run reports a clean error.
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-n")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout(&out);
+    assert!(stdout.contains("/root/x"), "{stdout}");
+    assert!(stdout.contains("error:"), "{stdout}");
+}
+
+#[test]
+fn user_self_is_plain_user_scope() {
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        &format!(
+            "- type: file\n  path: .x\n  content: hi\n  user: {}\n",
+            me.name
+        ),
+    );
+    // `user: <self>` resolves under HOME and never touches the helper —
+    // even with no front-end on PATH.
+    let empty = tempfile::tempdir().unwrap();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", empty.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(fs::read_to_string(xdg.path().join(".x")).unwrap(), "hi");
+}
+
+#[test]
+fn user_on_absolute_path_owns_the_file() {
+    use std::os::unix::fs::MetadataExt;
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &format!(
+            "- type: file\n  path: {}\n  content: hi\n  user: {}\n",
+            target.display(),
+            me.name
+        ),
+    );
+    // `user:` is an ownership override: the write goes through the helper
+    // (fake — unprivileged, so chown-to-self is the observable assertion).
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let md = fs::metadata(&target).unwrap();
+    assert_eq!((md.uid(), md.gid()), (me.uid, me.gid));
+}
+
+#[test]
+fn unknown_user_is_a_load_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: x\n  content: y\n  user: keepakonf-no-such-user\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("unknown user"), "{}", stderr(&out));
+}
+
+#[test]
+fn group_in_own_groups_applies_locally() {
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let gname = keepakonf::users::group_name(me.gid).unwrap();
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        &format!("- type: file\n  path: .x\n  content: hi\n  group: {gname}\n"),
+    );
+    // Own group — chgrp needs no helper: no front-end required on PATH.
+    let empty = tempfile::tempdir().unwrap();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", empty.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    use std::os::unix::fs::MetadataExt;
+    let md = fs::metadata(xdg.path().join(".x")).unwrap();
+    assert_eq!((md.uid(), md.gid()), (me.uid, me.gid));
+}
+
+#[test]
+fn group_outside_own_groups_goes_through_the_helper() {
+    if as_root() {
+        return;
+    }
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  content: hi\n  group: root\n",
+    );
+    // `group: root` is not chgrp-able unprivileged — the write routes
+    // through the helper. The fake helper can't chown either, but the
+    // argv log proves the op was root-mediated and the error is clean.
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert!(front.path().join("argv.log").exists());
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("error:"), "{}", stdout(&out));
+}
+
+#[test]
+fn group_on_absolute_path_is_group_owned() {
+    use std::os::unix::fs::MetadataExt;
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let gname = keepakonf::users::group_name(me.gid).unwrap();
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &format!(
+            "- type: file\n  path: {}\n  content: hi\n  group: {gname}\n",
+            target.display()
+        ),
+    );
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let md = fs::metadata(&target).unwrap();
+    assert_eq!(md.gid(), me.gid);
+}
+
+#[test]
+fn unknown_group_is_a_load_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: x\n  content: y\n  group: keepakonf-no-such-group\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("unknown group"), "{}", stderr(&out));
 }

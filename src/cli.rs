@@ -124,7 +124,13 @@ fn check_apply(args: &Args) -> i32 {
     };
 
     let ctx = crate::context::gather();
-    let mut outcomes = crate::engine::check(&groups, &home, &ctx);
+    // Elevation preflight: the run prompts at most once, before any work
+    // (ADR-0002) — only when a check needs root or `-a` makes apply
+    // certain. Anything else spawns the helper lazily at apply time.
+    let ops = crate::engine::system_ops(&groups, &home, &ctx);
+    let mut sys =
+        crate::elevate::System::preflight(&ops, args.apply, std::io::stdin().is_terminal());
+    let mut outcomes = crate::engine::check(&groups, &home, &ctx, &mut sys);
     if crate::engine::all_conform(&outcomes) {
         if verbosity != crate::engine::Verbosity::Quiet {
             println!("everything conforms");
@@ -144,7 +150,7 @@ fn check_apply(args: &Args) -> i32 {
         return 1;
     }
 
-    crate::engine::apply(&groups, &home, &mut outcomes);
+    crate::engine::apply(&groups, &home, &mut outcomes, &mut sys);
     crate::engine::print_verdicts(&outcomes, verbosity);
     if crate::engine::all_conform(&outcomes) {
         0

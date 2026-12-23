@@ -31,26 +31,28 @@ enum Kind {
 }
 
 impl Directive {
-    /// Check the live system against this directive.
-    pub fn check(&self, home: &Path) -> Verdict {
+    /// Check the live system against this directive — user scope runs
+    /// in-process, system scope goes through `sys` (ADR-0002).
+    pub fn check(&self, home: &Path, sys: &mut crate::elevate::System) -> Verdict {
         match &self.kind {
-            Kind::File(f) => f.check(home),
+            Kind::File(f) => f.check(home, sys),
         }
     }
 
     /// Mutate the live system toward this directive. Only meaningful on a
     /// drifted directive — check first.
-    pub fn apply(&self, home: &Path) -> Result<(), String> {
+    pub fn apply(&self, home: &Path, sys: &mut crate::elevate::System) -> Result<(), String> {
         match &self.kind {
-            Kind::File(f) => f.apply(home),
+            Kind::File(f) => f.apply(home, sys),
         }
     }
 
     /// System-scope operations this directive needs the helper to execute
-    /// as root — empty while no kind declares any (`file` rejects absolute
-    /// paths at parse; #55 wires it into the helper chain).
-    pub fn system_ops(&self, _home: &Path) -> Vec<crate::elevate::SysOp> {
-        Vec::new()
+    /// as root — the elevation preflight's input.
+    pub fn system_ops(&self, home: &Path) -> Vec<crate::elevate::SysOp> {
+        match &self.kind {
+            Kind::File(f) => f.sys_op(home).into_iter().collect(),
+        }
     }
 
     /// One-line identity for reports — what the directive manages.

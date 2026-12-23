@@ -177,11 +177,7 @@ pub fn select<'a>(cfg: &'a Config, patterns: &[String]) -> Result<Vec<&'a Group>
             .map(|g| g.name.as_str())
             .collect();
         if matched.is_empty() {
-            let names: Vec<&str> = cfg.groups.iter().map(|g| g.name.as_str()).collect();
-            return Err(Error::new(format!(
-                "no group matches '{raw}' — available groups: {}",
-                names.join(", ")
-            )));
+            return Err(Error::new(format!("no group matches '{raw}'")));
         }
         wanted.extend(matched);
     }

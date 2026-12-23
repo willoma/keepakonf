@@ -52,10 +52,7 @@ fn parse_alternative(raw: &Value) -> Result<Vec<(String, Vec<String>)>, String> 
             .as_str()
             .ok_or_else(|| "'when' keys must be context var names".to_string())?;
         if !VARS.contains(&var) {
-            return Err(format!(
-                "unknown context var '{var}' in 'when' — testable vars: {}",
-                VARS.join(", ")
-            ));
+            return Err(format!("unknown context var '{var}' in 'when'"));
         }
         let accepted = match value {
             Value::String(s) => vec![s.clone()],
@@ -123,7 +120,6 @@ mod tests {
     fn unknown_var_is_an_error() {
         let err = parse("{hostnam: x}").unwrap_err();
         assert!(err.contains("unknown context var 'hostnam'"), "{err}");
-        assert!(err.contains("hostname"), "{err}");
     }
 
     #[test]
