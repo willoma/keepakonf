@@ -73,7 +73,9 @@ fn check_apply_check_round_trip() {
     );
 
     // Mode drift is detected.
-    let SysOp::FullCopy { path, content, .. } = op;
+    let SysOp::FullCopy { path, content, .. } = op else {
+        panic!("expected a FullCopy op")
+    };
     let op_mode = SysOp::FullCopy {
         path,
         content,

@@ -30,8 +30,17 @@ pub const HELPER_ARG: &str = "--system-helper";
 /// successful pkexec elevation — descriptive prompts plus `auth_admin_keep`
 /// credential caching where the generic `org.freedesktop.policykit.exec`
 /// offers neither.
-const ACTION_ID: &str = "io.github.willoma.keepakonf.helper";
-const POLICY_DIR: &str = "/usr/share/polkit-1/actions";
+pub(crate) const ACTION_ID: &str = "io.github.willoma.keepakonf.helper";
+const POLICY_DIR: &str = "usr/share/polkit-1/actions";
+
+/// The root system config paths resolve under — "/" normally. Tests
+/// redirect the whole tree with `KEEPAKONF_SYSROOT` so the real /etc and
+/// /usr are never touched; an internal seam, not a supported setting.
+pub(crate) fn sysroot() -> PathBuf {
+    env::var_os("KEEPAKONF_SYSROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"))
+}
 
 /// An elevation front-end — the setuid or polkit tool that spawns the
 /// helper as root. Probed in ADR-0002 order.
@@ -52,13 +61,21 @@ impl Frontend {
         Frontend::Run0,
     ];
 
-    fn program(self) -> &'static str {
+    /// The front-end's executable name — also its display name.
+    pub fn program(self) -> &'static str {
         match self {
             Frontend::Pkexec => "pkexec",
             Frontend::Sudo => "sudo",
             Frontend::Doas => "doas",
             Frontend::Run0 => "run0",
         }
+    }
+
+    /// The first front-end on PATH, in probe order — the one an
+    /// unprivileged run would use. Unlike `decide`, ignores whether the
+    /// process is already root: grants target the tool, not the uid.
+    pub fn first_on_path() -> Option<Frontend> {
+        Self::ORDER.into_iter().find(|f| on_path(f.program()))
     }
 
     /// Flags making the front-end fail fast instead of blocking on a
@@ -108,7 +125,7 @@ fn is_root() -> bool {
 }
 
 /// True when `program` is an executable file on PATH.
-fn on_path(program: &str) -> bool {
+pub(crate) fn on_path(program: &str) -> bool {
     env::var_os("PATH").is_some_and(|path| {
         env::split_paths(&path).any(|dir| {
             dir.join(program)
@@ -133,6 +150,15 @@ pub enum SysOp {
         mode: Option<u32>,
         owner: Option<Owner>,
     },
+    /// Remove the file at `path` — an absent file is a success
+    /// (`passwordless disable` is idempotent).
+    Remove { path: PathBuf },
+    /// Ensure `line` appears in `path` — appends it when absent, creates
+    /// the file when missing (`passwordless enable` on doas).
+    EnsureLine { path: PathBuf, line: String },
+    /// Remove every line of `path` equal to `line` — the file stays
+    /// (`passwordless disable` on doas never clobbers the config).
+    RemoveLine { path: PathBuf, line: String },
 }
 
 /// What a root-mediated write chowns to — `None` keeps the writer's uid
@@ -149,7 +175,10 @@ impl SysOp {
     /// does (ADR-0002's restricted-read rule).
     pub fn check_needs_root(&self) -> bool {
         match self {
-            SysOp::FullCopy { path, .. } => match fs::read(path) {
+            SysOp::FullCopy { path, .. }
+            | SysOp::Remove { path }
+            | SysOp::EnsureLine { path, .. }
+            | SysOp::RemoveLine { path, .. } => match fs::read(path) {
                 Ok(_) => false,
                 Err(e) => e.kind() != io::ErrorKind::NotFound,
             },
@@ -159,26 +188,22 @@ impl SysOp {
     /// Check without the helper — the parent-side read for ops the
     /// preflight found unrestricted.
     fn check_local(&self) -> Verdict {
-        match self {
-            SysOp::FullCopy {
-                path,
-                content,
-                mode,
-                ..
-            } => crate::directive::check_target(path, content, *mode),
-        }
+        self.check().into()
     }
 
     /// The op's identity for degraded reports — what the user would check
     /// manually.
     pub fn describe(&self) -> String {
         match self {
-            SysOp::FullCopy { path, .. } => path.display().to_string(),
+            SysOp::FullCopy { path, .. }
+            | SysOp::Remove { path }
+            | SysOp::EnsureLine { path, .. }
+            | SysOp::RemoveLine { path, .. } => path.display().to_string(),
         }
     }
 
-    /// Root-side check — same semantics as user scope, on the absolute
-    /// path.
+    /// The check itself — filesystem reads only, identical whichever side
+    /// runs it (helper-side for restricted reads, parent-side locally).
     fn check(&self) -> SysVerdict {
         match self {
             SysOp::FullCopy {
@@ -187,6 +212,35 @@ impl SysOp {
                 mode,
                 ..
             } => crate::directive::check_target(path, content, *mode).into(),
+            SysOp::Remove { path } => {
+                if path.exists() {
+                    SysVerdict::Drifted {
+                        summary: "exists".to_string(),
+                        live: None,
+                        expected: None,
+                    }
+                } else {
+                    SysVerdict::Conforms
+                }
+            }
+            SysOp::EnsureLine { path, line } => match has_line(path, line) {
+                Ok(true) => SysVerdict::Conforms,
+                Ok(false) => SysVerdict::Drifted {
+                    summary: "line missing".to_string(),
+                    live: None,
+                    expected: None,
+                },
+                Err(e) => SysVerdict::Failed(e),
+            },
+            SysOp::RemoveLine { path, line } => match has_line(path, line) {
+                Ok(true) => SysVerdict::Drifted {
+                    summary: "line present".to_string(),
+                    live: None,
+                    expected: None,
+                },
+                Ok(false) => SysVerdict::Conforms,
+                Err(e) => SysVerdict::Failed(e),
+            },
         }
     }
 
@@ -200,8 +254,53 @@ impl SysOp {
                 mode,
                 owner,
             } => crate::directive::apply_target(path, content, *mode, *owner),
+            SysOp::Remove { path } => match fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(format!("cannot remove {path:?}: {e}")),
+            },
+            SysOp::EnsureLine { path, line } => match has_line(path, line) {
+                Ok(true) => Ok(()),
+                Ok(false) => {
+                    let mut text = fs::read_to_string(path).unwrap_or_default();
+                    if !text.is_empty() && !text.ends_with('\n') {
+                        text.push('\n');
+                    }
+                    text.push_str(line);
+                    text.push('\n');
+                    crate::directive::apply_target(path, text.as_bytes(), None, None)
+                }
+                Err(e) => Err(e),
+            },
+            SysOp::RemoveLine { path, line } => remove_line(path, line),
         }
     }
+}
+
+/// True when `line` (trim-compared) already appears in `path`; a missing
+/// file has no lines.
+fn has_line(path: &Path, line: &str) -> Result<bool, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text.lines().any(|l| l.trim() == line.trim())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("cannot read {path:?}: {e}")),
+    }
+}
+
+/// Rewrite `path` without the lines equal to `line` — the same atomic
+/// write as a full copy, preserving the existing mode.
+fn remove_line(path: &Path, line: &str) -> Result<(), String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("cannot read {path:?}: {e}")),
+    };
+    let kept: String = text
+        .lines()
+        .filter(|l| l.trim() != line.trim())
+        .map(|l| format!("{l}\n"))
+        .collect();
+    crate::directive::apply_target(path, kept.as_bytes(), None, None)
 }
 
 /// Whether the run needs the helper — decided eagerly, once, before any
@@ -488,7 +587,7 @@ impl Helper {
     }
 
     /// Ask the helper to write the named polkit action.
-    fn install_policy(&mut self) -> io::Result<Result<(), String>> {
+    pub fn install_policy(&mut self) -> io::Result<Result<(), String>> {
         match self.call(&Request::InstallPolicy)? {
             Reply::Applied(r) => Ok(r),
             other => Err(bad_reply(&other)),
@@ -548,7 +647,9 @@ fn install_policy() -> Result<(), String> {
         .map_err(|e| format!("cannot resolve self path: {e}"))?
         .canonicalize()
         .map_err(|e| format!("cannot canonicalize self path: {e}"))?;
-    let path = Path::new(POLICY_DIR).join(format!("{ACTION_ID}.policy"));
+    let dir = sysroot().join(POLICY_DIR);
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
+    let path = dir.join(format!("{ACTION_ID}.policy"));
     fs::write(&path, policy_xml(&exe)).map_err(|e| format!("cannot write {path:?}: {e}"))
 }
 
