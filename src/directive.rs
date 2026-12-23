@@ -160,10 +160,7 @@ pub(crate) fn parse(
             )));
         }
         ty => {
-            return Err(at.err(format!(
-                "unknown directive type '{ty}' — known types: file, {}",
-                RESERVED_TYPES.join(", ")
-            )));
+            return Err(at.err(format!("unknown directive type '{ty}'")));
         }
     };
     Ok(Directive { when, kind })
@@ -205,10 +202,9 @@ mod tests {
     }
 
     #[test]
-    fn unknown_type_lists_known_types() {
+    fn unknown_type_names_the_bad_type() {
         let err = parse_directive("type: bogus").unwrap_err();
         assert!(err.contains("unknown directive type 'bogus'"), "{err}");
-        assert!(err.contains("file"), "{err}");
     }
 
     #[test]
