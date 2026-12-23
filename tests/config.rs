@@ -341,7 +341,7 @@ fn reserved_directive_types_fail_loudly() {
 }
 
 #[test]
-fn unknown_directive_type_lists_known_types() {
+fn unknown_directive_type_names_the_bad_type() {
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
@@ -353,7 +353,6 @@ fn unknown_directive_type_lists_known_types() {
         stderr.contains("unknown directive type 'bogus'"),
         "{stderr}"
     );
-    assert!(stderr.contains("file"), "{stderr}");
 }
 
 #[test]

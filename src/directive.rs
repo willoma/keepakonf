@@ -1,7 +1,7 @@
 mod file;
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_yaml_ng::Value;
 
@@ -9,7 +9,7 @@ use crate::config::{Env, Error};
 
 use crate::when::Cond;
 
-pub use file::File;
+use file::File;
 pub(crate) use file::{apply_target, check_target};
 
 /// A parsed directive — the unit of the expected configuration. The `type`
@@ -56,7 +56,7 @@ impl Directive {
     /// One-line identity for reports — what the directive manages.
     pub fn describe(&self, home: &Path) -> String {
         match &self.kind {
-            Kind::File(f) => PathBuf::from(home).join(&f.path).display().to_string(),
+            Kind::File(f) => f.describe(home),
         }
     }
 }
@@ -160,18 +160,20 @@ pub(crate) fn parse(
         Some((_, v)) => Some(Cond::parse(v).map_err(|msg| at.err(msg))?),
     };
 
+    // Kinds receive arguments only — envelope keys are consumed by dispatch.
+    let mut args = map.clone();
+    args.remove("type");
+    args.remove("when");
+
     let kind = match ty {
-        "file" => Kind::File(file::parse(&at, map, env)?),
+        "file" => Kind::File(file::parse(&at, &args, env)?),
         ty if RESERVED_TYPES.contains(&ty) => {
             return Err(at.err(format!(
                 "directive type '{ty}' is not implemented in this version"
             )));
         }
         ty => {
-            return Err(at.err(format!(
-                "unknown directive type '{ty}' — known types: file, {}",
-                RESERVED_TYPES.join(", ")
-            )));
+            return Err(at.err(format!("unknown directive type '{ty}'")));
         }
     };
     Ok(Directive { when, kind })
@@ -213,10 +215,9 @@ mod tests {
     }
 
     #[test]
-    fn unknown_type_lists_known_types() {
+    fn unknown_type_names_the_bad_type() {
         let err = parse_directive("type: bogus").unwrap_err();
         assert!(err.contains("unknown directive type 'bogus'"), "{err}");
-        assert!(err.contains("file"), "{err}");
     }
 
     #[test]

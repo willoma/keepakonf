@@ -15,13 +15,13 @@ use super::At;
 pub struct File {
     /// Normalized path relative to the target user's home — never empty,
     /// never escapes home.
-    pub path: PathBuf,
+    path: PathBuf,
     /// Verbatim content to place — the inline scalar or the payload file's
     /// bytes.
-    pub content: Vec<u8>,
+    content: Vec<u8>,
     /// Declared permissions, when `mode:` is set — compared and applied
     /// exactly (`& 0o777`).
-    pub mode: Option<u32>,
+    mode: Option<u32>,
 }
 
 /// `file` arguments known to the schema but landing in a later version.
@@ -36,7 +36,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
     for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "type" | "when" | "path" | "content" | "source" | "mode" => {}
+            "path" | "content" | "source" | "mode" => {}
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"
@@ -148,6 +148,11 @@ impl File {
     /// The absolute managed path — `path` relative to `home`.
     fn abs(&self, home: &Path) -> PathBuf {
         home.join(&self.path)
+    }
+
+    /// One-line identity for reports — the absolute managed path.
+    pub fn describe(&self, home: &Path) -> String {
+        self.abs(home).display().to_string()
     }
 
     /// Existence plus byte-exact content — see `check_target`.
@@ -332,9 +337,12 @@ mod tests {
         group_path: &Path,
     ) -> Result<File, String> {
         let raw: Value = serde_yaml_ng::from_str(yaml).unwrap();
-        let Value::Mapping(map) = raw else {
+        let Value::Mapping(mut map) = raw else {
             panic!("test input must be a map");
         };
+        // Mirror dispatch: kinds see arguments only.
+        map.remove("type");
+        map.remove("when");
         let mut group = crate::config::Scope::new("g");
         for (name, raw_v) in group_defaults {
             let v: Value = serde_yaml_ng::from_str(raw_v).unwrap();
