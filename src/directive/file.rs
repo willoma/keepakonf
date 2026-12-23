@@ -7,15 +7,15 @@ use serde_yaml_ng::{Mapping, Value};
 
 use crate::config::{Env, Error};
 use crate::directive::{Drift, Verdict};
+use crate::elevate::{Owner, SysOp, System};
 
 use super::At;
 
-/// `type: file` — a full copy under the target user's home.
+/// `type: file` — a full copy, user scope or system scope.
 #[derive(Debug)]
 pub struct File {
-    /// Normalized path relative to the target user's home — never empty,
-    /// never escapes home.
-    path: PathBuf,
+    /// Where the managed file lands.
+    target: Target,
     /// Verbatim content to place — the inline scalar or the payload file's
     /// bytes.
     content: Vec<u8>,
@@ -24,19 +24,30 @@ pub struct File {
     mode: Option<u32>,
 }
 
+/// Where a `file` directive lands.
+#[derive(Debug)]
+enum Target {
+    /// Under the effective user's home — the invoking account's own files,
+    /// checked and applied in-process (ADR-0003).
+    Home(PathBuf),
+    /// An absolute path — system scope (`/etc/…`) or another account's
+    /// home (`user:`/`~user`). Executed through the system helper;
+    /// `owner` is who a root-mediated write chowns to — `None` lands
+    /// root:root.
+    System { path: PathBuf, owner: Option<Owner> },
+}
+
 /// `file` arguments known to the schema but landing in a later version.
-const RESERVED_ARGS: &[&str] = &[
-    "user", "group", "format", "ensure", "fields", "lines", "block",
-];
+const RESERVED_ARGS: &[&str] = &["group", "format", "ensure", "fields", "lines", "block"];
 
 /// The `file` directive takes `path:` plus `content:` or `source:` (mutually
-/// exclusive), and an optional `mode:` — each resolves through the
+/// exclusive), and optional `mode:`/`user:` — each resolves through the
 /// argument-defaults cascade.
 pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error> {
     for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "path" | "content" | "source" | "mode" => {}
+            "path" | "content" | "source" | "mode" | "user" => {}
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"
@@ -45,16 +56,24 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
             key => {
                 return Err(at.err(format!(
                     "unrecognized argument '{key}' for type 'file' \
-                     (known arguments: path, content, source, mode)"
+                     (known arguments: path, content, source, mode, user)"
                 )));
             }
         }
     }
 
-    let path = match env.arg(map, "path") {
+    let user = match env.arg(map, "user") {
+        None => None,
+        Some(v) => match v.as_str() {
+            Some("") => return Err(at.err("'user' must not be empty")),
+            Some(u) => Some(u.to_string()),
+            None => return Err(at.err("'user' must be a string")),
+        },
+    };
+    let target = match env.arg(map, "path") {
         None => return Err(at.err("'file' requires 'path'")),
         Some(v) => match v.as_str() {
-            Some(raw) => resolve(raw).map_err(|msg| at.err(msg))?,
+            Some(raw) => resolve(raw, user.as_deref()).map_err(|msg| at.err(msg))?,
             None => return Err(at.err("'path' must be a string")),
         },
     };
@@ -76,7 +95,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
         Some(v) => Some(parse_mode(&v).map_err(|msg| at.err(msg))?),
     };
     Ok(File {
-        path,
+        target,
         content,
         mode,
     })
@@ -145,9 +164,27 @@ pub(crate) fn check_target(target: &Path, content: &[u8], mode: Option<u32>) -> 
 }
 
 impl File {
-    /// The absolute managed path — `path` relative to `home`.
+    /// The absolute managed path — `path` relative to `home`, or the
+    /// absolute path itself for system-scope targets.
     fn abs(&self, home: &Path) -> PathBuf {
-        home.join(&self.path)
+        match &self.target {
+            Target::Home(rel) => home.join(rel),
+            Target::System { path, .. } => path.clone(),
+        }
+    }
+
+    /// The system-scope op this file becomes — `None` for user-scope
+    /// (effective-user) targets.
+    pub(crate) fn sys_op(&self) -> Option<SysOp> {
+        match &self.target {
+            Target::Home(_) => None,
+            Target::System { path, owner } => Some(SysOp::FullCopy {
+                path: path.clone(),
+                content: self.content.clone(),
+                mode: self.mode,
+                owner: *owner,
+            }),
+        }
     }
 
     /// One-line identity for reports — the absolute managed path.
@@ -155,22 +192,36 @@ impl File {
         self.abs(home).display().to_string()
     }
 
-    /// Existence plus byte-exact content — see `check_target`.
-    pub fn check(&self, home: &Path) -> Verdict {
-        check_target(&self.abs(home), &self.content, self.mode)
+    /// Existence plus byte-exact content — see `check_target`; system
+    /// targets go through `sys`.
+    pub fn check(&self, home: &Path, sys: &mut System) -> Verdict {
+        match self.sys_op() {
+            None => check_target(&self.abs(home), &self.content, self.mode),
+            Some(op) => sys.check(&op),
+        }
     }
 
-    /// Atomic write — see `apply_target`.
-    pub fn apply(&self, home: &Path) -> Result<(), String> {
-        apply_target(&self.abs(home), &self.content, self.mode)
+    /// Atomic write — see `apply_target`; system targets go through `sys`.
+    pub fn apply(&self, home: &Path, sys: &mut System) -> Result<(), String> {
+        match self.sys_op() {
+            None => apply_target(&self.abs(home), &self.content, self.mode, None),
+            Some(op) => sys.apply(&op),
+        }
     }
 }
 
 /// Atomic write: temp file in the target directory, then rename. Parent
 /// dirs are created `0755 & ~umask`; a declared mode is applied exactly,
 /// otherwise a new file lands `0644 & ~umask` and an existing file keeps
-/// its mode; a symlink is replaced by the real file. No backups.
-pub(crate) fn apply_target(target: &Path, content: &[u8], mode: Option<u32>) -> Result<(), String> {
+/// its mode; a symlink is replaced by the real file. `owner` chowns the
+/// placed file and any dirs this write creates — never anything that
+/// already existed. No backups.
+pub(crate) fn apply_target(
+    target: &Path,
+    content: &[u8],
+    mode: Option<u32>,
+    owner: Option<Owner>,
+) -> Result<(), String> {
     let Some(parent) = target.parent() else {
         return Err(format!("{target:?} has no parent directory"));
     };
@@ -189,6 +240,10 @@ pub(crate) fn apply_target(target: &Path, content: &[u8], mode: Option<u32>) -> 
             .mode(0o755)
             .create(d)
             .map_err(|e| format!("cannot create {d:?}: {e}"))?;
+        if let Some(Owner { uid, gid }) = owner {
+            std::os::unix::fs::chown(d, Some(uid), Some(gid))
+                .map_err(|e| format!("cannot chown {d:?}: {e}"))?;
+        }
     }
 
     let existing_mode = fs::symlink_metadata(target)
@@ -213,6 +268,9 @@ pub(crate) fn apply_target(target: &Path, content: &[u8], mode: Option<u32>) -> 
         if let Some(mode) = effective_mode {
             f.set_permissions(fs::Permissions::from_mode(mode))?;
         }
+        if let Some(Owner { uid, gid }) = owner {
+            std::os::unix::fs::chown(&tmp, Some(uid), Some(gid))?;
+        }
         fs::rename(&tmp, target)
     })();
     if result.is_err() {
@@ -231,21 +289,41 @@ fn scalar(value: &Value) -> Option<String> {
     }
 }
 
-/// Validate and normalize a `path:` argument into a path relative to the
-/// target user's home. `~/` prefixes and plain relative paths both resolve
-/// under home; `..` is resolved and escaping home is an error. Absolute paths
-/// are system scope and fail loudly.
-fn resolve(raw: &str) -> Result<PathBuf, String> {
-    let rel = if raw == "~" {
-        ""
+/// Validate and normalize `path:` + `user:` into a target. `~/` prefixes
+/// and plain relative paths resolve under the target user's home;
+/// `~user/` names a target account like `user:` does (they must agree);
+/// absolute paths are system scope. `..` is resolved and escaping home
+/// is an error.
+fn resolve(raw: &str, user: Option<&str>) -> Result<Target, String> {
+    if raw.starts_with('/') {
+        if user.is_some() {
+            return Err("'user' does not apply to absolute paths".into());
+        }
+        return Ok(Target::System {
+            path: PathBuf::from(raw),
+            owner: None,
+        });
+    }
+
+    let (named, rel) = if raw == "~" {
+        (None, "")
     } else if let Some(rest) = raw.strip_prefix("~/") {
-        rest
-    } else if raw.starts_with('/') {
-        return Err("'path' is absolute — system scope is not implemented in this version".into());
-    } else if raw.starts_with('~') {
-        return Err("'~user' paths are not supported".into());
+        (None, rest)
+    } else if let Some(rest) = raw.strip_prefix('~') {
+        match rest.split_once('/') {
+            Some((name, rest)) => (Some(name), rest),
+            None => (Some(rest), ""),
+        }
     } else {
-        raw
+        (None, raw)
+    };
+
+    let user = match (named, user) {
+        (Some(named), Some(user)) if named != user => {
+            return Err(format!("'path' targets ~{named} but 'user' is '{user}'"));
+        }
+        (Some(named), _) => Some(named),
+        (None, user) => user,
     };
 
     let mut out = PathBuf::new();
@@ -264,7 +342,25 @@ fn resolve(raw: &str) -> Result<PathBuf, String> {
     if out.as_os_str().is_empty() {
         return Err("'path' must not be empty".into());
     }
-    Ok(out)
+
+    match user {
+        // The invoking account's own files — pure user scope (ADR-0003).
+        None => Ok(Target::Home(out)),
+        Some(name) => {
+            let acct = crate::users::account(name)?;
+            if Some(acct.uid) == crate::users::euid() {
+                Ok(Target::Home(out))
+            } else {
+                Ok(Target::System {
+                    path: acct.home.join(&out),
+                    owner: Some(Owner {
+                        uid: acct.uid,
+                        gid: acct.gid,
+                    }),
+                })
+            }
+        }
+    }
 }
 
 /// Read a `source:` payload — a path resolved under the config directory
@@ -361,23 +457,39 @@ mod tests {
         parse(&at, &map, &mut env).map_err(|e| e.to_string())
     }
 
+    /// The home-relative path a Home target carries.
+    fn rel(f: &File) -> &Path {
+        match &f.target {
+            Target::Home(rel) => rel,
+            Target::System { path, .. } => panic!("expected Home, got {path:?}"),
+        }
+    }
+
+    /// The (path, owner) a System target carries.
+    fn abs(f: &File) -> (&Path, Option<Owner>) {
+        match &f.target {
+            Target::System { path, owner } => (path, *owner),
+            Target::Home(rel) => panic!("expected System, got {rel:?}"),
+        }
+    }
+
     #[test]
     fn relative_path_resolves_under_home() {
         let f = parse_directive("type: file\npath: .config/x\ncontent: hi").unwrap();
-        assert_eq!(f.path, PathBuf::from(".config/x"));
+        assert_eq!(rel(&f), PathBuf::from(".config/x"));
         assert_eq!(f.content, b"hi".to_vec());
     }
 
     #[test]
     fn tilde_path_resolves_under_home() {
         let f = parse_directive("type: file\npath: ~/a/b\ncontent: x").unwrap();
-        assert_eq!(f.path, PathBuf::from("a/b"));
+        assert_eq!(rel(&f), PathBuf::from("a/b"));
     }
 
     #[test]
     fn dotdot_inside_home_is_resolved() {
         let f = parse_directive("type: file\npath: a/../b\ncontent: x").unwrap();
-        assert_eq!(f.path, PathBuf::from("b"));
+        assert_eq!(rel(&f), PathBuf::from("b"));
     }
 
     #[test]
@@ -399,10 +511,84 @@ mod tests {
     }
 
     #[test]
-    fn absolute_path_is_system_scope() {
-        let err = parse_directive("type: file\npath: /etc/fstab\ncontent: x").unwrap_err();
-        assert!(err.contains("system scope"), "{err}");
-        assert!(err.contains("not implemented"), "{err}");
+    fn absolute_path_is_system_scope_root_owned() {
+        let f = parse_directive("type: file\npath: /etc/fstab\ncontent: x").unwrap();
+        let (path, owner) = abs(&f);
+        assert_eq!(path, PathBuf::from("/etc/fstab"));
+        assert_eq!(owner, None);
+    }
+
+    #[test]
+    fn user_arg_targets_that_account() {
+        let f = parse_directive("type: file\npath: ~/.ssh/config\ncontent: x\nuser: root").unwrap();
+        if crate::users::euid() == Some(0) {
+            // Under root, `user: root` is plain user scope.
+            assert_eq!(rel(&f), PathBuf::from(".ssh/config"));
+        } else {
+            let (path, owner) = abs(&f);
+            assert_eq!(path, PathBuf::from("/root/.ssh/config"));
+            assert_eq!(owner, Some(Owner { uid: 0, gid: 0 }));
+        }
+    }
+
+    #[test]
+    fn tilde_user_targets_that_account() {
+        let f = parse_directive("type: file\npath: ~root/x\ncontent: x").unwrap();
+        if crate::users::euid() == Some(0) {
+            assert_eq!(rel(&f), PathBuf::from("x"));
+        } else {
+            let (path, owner) = abs(&f);
+            assert_eq!(path, PathBuf::from("/root/x"));
+            assert_eq!(owner, Some(Owner { uid: 0, gid: 0 }));
+        }
+    }
+
+    #[test]
+    fn tilde_user_and_user_arg_must_agree() {
+        let err =
+            parse_directive("type: file\npath: ~root/x\ncontent: x\nuser: daemon").unwrap_err();
+        assert!(err.contains("~root"), "{err}");
+        assert!(err.contains("daemon"), "{err}");
+        let same = parse_directive("type: file\npath: ~root/x\ncontent: x\nuser: root").unwrap();
+        assert!(same.sys_op().is_some() || crate::users::euid() == Some(0));
+    }
+
+    #[test]
+    fn user_arg_on_absolute_path_is_an_error() {
+        let err =
+            parse_directive("type: file\npath: /etc/fstab\ncontent: x\nuser: root").unwrap_err();
+        assert!(err.contains("absolute"), "{err}");
+    }
+
+    #[test]
+    fn unknown_users_are_errors() {
+        for yaml in [
+            "type: file\npath: x\ncontent: y\nuser: keepakonf-no-such-user",
+            "type: file\npath: ~keepakonf-no-such-user/x\ncontent: y",
+        ] {
+            let err = parse_directive(yaml).unwrap_err();
+            assert!(err.contains("unknown user"), "{yaml}: {err}");
+        }
+    }
+
+    #[test]
+    fn user_must_be_a_nonempty_string() {
+        for v in ["''", "42", "[x]"] {
+            let yaml = format!("type: file\npath: x\ncontent: y\nuser: {v}");
+            let err = parse_directive(&yaml).unwrap_err();
+            assert!(err.contains("'user'"), "{v}: {err}");
+        }
+    }
+
+    #[test]
+    fn user_naming_self_is_plain_user_scope() {
+        let me = crate::users::by_uid(crate::users::euid().unwrap()).unwrap();
+        let f = parse_directive(&format!(
+            "type: file\npath: ~/x\ncontent: y\nuser: {}",
+            me.name
+        ))
+        .unwrap();
+        assert_eq!(rel(&f), PathBuf::from("x"));
     }
 
     #[test]

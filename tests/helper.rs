@@ -43,6 +43,7 @@ fn check_apply_check_round_trip() {
         path: target.clone(),
         content: b"hello system".to_vec(),
         mode: Some(0o644),
+        owner: None,
     };
     let (mut child, mut stdin, mut replies) = helper();
 
@@ -77,6 +78,7 @@ fn check_apply_check_round_trip() {
         path,
         content,
         mode: Some(0o600),
+        owner: None,
     };
     send(&mut stdin, &Request::Check(op_mode));
     assert!(
@@ -98,6 +100,7 @@ fn apply_failure_is_a_reply_not_a_crash() {
         path: target,
         content: b"x".to_vec(),
         mode: None,
+        owner: None,
     };
     let (mut child, mut stdin, mut replies) = helper();
 
@@ -112,6 +115,7 @@ fn apply_failure_is_a_reply_not_a_crash() {
         path: dir.path().join("free"),
         content: b"x".to_vec(),
         mode: None,
+        owner: None,
     };
     send(&mut stdin, &Request::Check(op));
     assert!(matches!(replies.next().unwrap(), Reply::Verdict(_)));
@@ -134,6 +138,7 @@ fn bad_request_is_a_reply_not_a_crash() {
             path: "/definitely/missing".into(),
             content: vec![],
             mode: None,
+            owner: None,
         }),
     );
     assert!(matches!(replies.next().unwrap(), Reply::Verdict(_)));
@@ -169,6 +174,7 @@ fn parent_side_transport_round_trip() {
         path: dir.path().join("nested/motd"),
         content: b"v".to_vec(),
         mode: Some(0o644),
+        owner: None,
     };
 
     assert!(matches!(
@@ -255,6 +261,7 @@ fn via_frontend_invokes_tool_then_helper() {
         path: dir.path().join("x"),
         content: b"v".to_vec(),
         mode: None,
+        owner: None,
     };
     assert!(matches!(
         helper.check(&op).unwrap(),
@@ -290,6 +297,7 @@ fn pkexec_spawn_offers_policy_install_best_effort() {
         path: dir.path().join("x"),
         content: b"v".to_vec(),
         mode: None,
+        owner: None,
     };
     assert!(matches!(
         helper.check(&op).unwrap(),
@@ -316,6 +324,38 @@ fn frontend_failure_surfaces_as_helper_exit() {
         path: "/whatever".into(),
         content: vec![],
         mode: None,
+        owner: None,
     };
     assert!(helper.check(&op).is_err());
+}
+
+#[test]
+fn apply_with_owner_chowns_file_and_created_parents() {
+    use std::os::unix::fs::MetadataExt;
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("sub/owned");
+    let op = SysOp::FullCopy {
+        path: target.clone(),
+        content: b"x".to_vec(),
+        mode: None,
+        owner: Some(keepakonf::elevate::Owner {
+            uid: me.uid,
+            gid: me.gid,
+        }),
+    };
+    let (mut child, mut stdin, mut replies) = helper();
+
+    send(&mut stdin, &Request::Apply(op));
+    assert!(
+        matches!(replies.next().unwrap(), Reply::Applied(Ok(()))),
+        "chown-to-self must succeed unprivileged"
+    );
+    for p in [target.as_path(), dir.path().join("sub").as_path()] {
+        let md = std::fs::metadata(p).unwrap();
+        assert_eq!((md.uid(), md.gid()), (me.uid, me.gid), "{p:?}");
+    }
+
+    drop(stdin);
+    assert_eq!(child.wait().unwrap().code(), Some(0));
 }

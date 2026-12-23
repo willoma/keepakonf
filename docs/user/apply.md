@@ -13,6 +13,10 @@ A failed write removes the temporary file.
 - Missing parent directories are created (`0755 & ~umask`).
 - A declared [`mode:`](directives/file.md) is applied exactly; otherwise a
   new file lands `0644 & ~umask` and an existing file keeps its mode.
+- Ownership follows the target: a system-scope write lands root:root, a
+  file under another account's home ([`user:`](directives/file.md#user-optional)
+  or `~user/`) is chowned to that user — as are the directories the write
+  creates.
 - A symlink at the path is replaced by the real file — the link is not
   followed.
 - A directory, or any non-regular file, at the path is an error.

@@ -25,7 +25,8 @@ Then:
 
 Most directives are **user scope** — they manage the account keepakonf
 runs as. Some are **system scope**: they change the system itself (files
-under `/etc`, packages) and need root. For those, keepakonf asks for
+under `/etc`, packages) or another account's files ([`user:`](directives/file.md#user-optional)
+/`~user` targets) and need root. For those, keepakonf asks for
 privileges through an elevation tool already installed — `pkexec`,
 `sudo`, `doas`, or `run0`, whichever is found first.
 

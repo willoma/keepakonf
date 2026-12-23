@@ -41,10 +41,31 @@ enum Halt {
     Aborted(String),
 }
 
+/// The system ops this run's live directives declare — the elevation
+/// preflight's input. `when`-skipped directives never force elevation.
+pub fn system_ops(groups: &[&Group], ctx: &Context) -> Vec<crate::elevate::SysOp> {
+    groups
+        .iter()
+        .filter(|g| g.when.as_ref().is_none_or(|c| c.matches(ctx)))
+        .flat_map(|g| {
+            g.directives
+                .iter()
+                .filter(|d| d.when.as_ref().is_none_or(|c| c.matches(ctx)))
+        })
+        .flat_map(|d| d.system_ops())
+        .collect()
+}
+
 /// Check every directive in every group — errors never abort the survey.
 /// `when`-conditioned directives are skipped without being checked: the
-/// group's `when` and each directive's `when` conjoin.
-pub fn check(groups: &[&Group], home: &Path, ctx: &Context) -> Vec<GroupOutcome> {
+/// group's `when` and each directive's `when` conjoin. System-scope
+/// directives execute through `sys`.
+pub fn check(
+    groups: &[&Group],
+    home: &Path,
+    ctx: &Context,
+    sys: &mut crate::elevate::System,
+) -> Vec<GroupOutcome> {
     groups
         .iter()
         .map(|g| {
@@ -59,7 +80,7 @@ pub fn check(groups: &[&Group], home: &Path, ctx: &Context) -> Vec<GroupOutcome>
                         verdict: if !group_on || d.when.as_ref().is_some_and(|c| !c.matches(ctx)) {
                             Verdict::Skipped
                         } else {
-                            d.check(home)
+                            d.check(home, sys)
                         },
                         mutated: false,
                     })
@@ -137,7 +158,12 @@ pub fn print_report(outcomes: &[GroupOutcome], verbosity: Verbosity) {
 /// never touched — and an apply failure aborts the rest of the group.
 /// Sibling groups still apply. Mutated directives are re-checked; success
 /// means everything converged on re-check.
-pub fn apply(groups: &[&Group], home: &Path, outcomes: &mut [GroupOutcome]) {
+pub fn apply(
+    groups: &[&Group],
+    home: &Path,
+    outcomes: &mut [GroupOutcome],
+    sys: &mut crate::elevate::System,
+) {
     for (g, out) in groups.iter().zip(outcomes.iter_mut()) {
         let blocked = out.outcomes.iter().find_map(|o| match &o.verdict {
             Verdict::Failed(msg) => Some(msg.clone()),
@@ -156,7 +182,7 @@ pub fn apply(groups: &[&Group], home: &Path, outcomes: &mut [GroupOutcome]) {
             if out.stopped.is_some() || !matches!(outcome.verdict, Verdict::Drifted(_)) {
                 continue;
             }
-            match g.directives[i].apply(home) {
+            match g.directives[i].apply(home, sys) {
                 Ok(()) => outcome.mutated = true,
                 Err(e) => {
                     outcome.verdict = Verdict::Failed(e.clone());
@@ -166,7 +192,7 @@ pub fn apply(groups: &[&Group], home: &Path, outcomes: &mut [GroupOutcome]) {
         }
         for (i, outcome) in out.outcomes.iter_mut().enumerate() {
             if outcome.mutated {
-                outcome.verdict = g.directives[i].check(home);
+                outcome.verdict = g.directives[i].check(home, sys);
             }
         }
     }

@@ -357,6 +357,8 @@ fn unknown_directive_type_names_the_bad_type() {
 
 #[test]
 fn absolute_file_path_is_system_scope() {
+    // `/etc/fstab` is a real file — check reports drift (content differs)
+    // unprivileged, not a load error.
     let xdg = tempfile::tempdir().unwrap();
     let dir = confdir(&xdg);
     write(&dir, "keepakonf.yaml", "");
@@ -366,8 +368,9 @@ fn absolute_file_path_is_system_scope() {
         "- type: file\n  path: /etc/fstab\n  content: x\n",
     );
     let out = run(&xdg);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("system scope"));
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("/etc/fstab"), "{stdout}");
 }
 
 #[test]
