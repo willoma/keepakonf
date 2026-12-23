@@ -290,15 +290,20 @@ impl Helper {
     /// credential prompt; a headless run makes front-ends fail fast instead
     /// of hanging.
     pub fn spawn(elevation: Elevation, interactive: bool) -> io::Result<Helper> {
-        let exe = env::current_exe()?;
+        Self::spawn_with(&env::current_exe()?, elevation, interactive)
+    }
+
+    /// `spawn` with an explicit binary — the seam tests and embedded
+    /// callers use to point at this binary.
+    pub fn spawn_with(exe: &Path, elevation: Elevation, interactive: bool) -> io::Result<Helper> {
         let mut cmd = match elevation {
-            Elevation::Direct => Command::new(&exe),
+            Elevation::Direct => Command::new(exe),
             Elevation::Via(f) => {
                 let mut c = Command::new(f.program());
                 if !interactive {
                     c.args(f.fail_fast_args());
                 }
-                c.arg(&exe);
+                c.arg(exe);
                 c
             }
             Elevation::Unavailable => {

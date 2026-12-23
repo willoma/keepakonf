@@ -6,7 +6,9 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 
-use keepakonf::elevate::{HELPER_ARG, Reply, Request, SysOp, SysVerdict};
+use std::path::Path;
+
+use keepakonf::elevate::{Elevation, HELPER_ARG, Helper, Reply, Request, SysOp, SysVerdict};
 
 fn helper() -> (Child, impl Write, impl Iterator<Item = Reply>) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_keepakonf"))
@@ -148,4 +150,34 @@ fn install_policy_reports_failure_unprivileged() {
     }
     drop(stdin);
     assert_eq!(child.wait().unwrap().code(), Some(0));
+}
+
+/// The parent side of the transport — `Helper::spawn_with` points at the
+/// real binary, so request framing, reply parsing and Drop are covered
+/// unprivileged (Direct spawns without a front-end).
+#[test]
+fn parent_side_transport_round_trip() {
+    let exe = Path::new(env!("CARGO_BIN_EXE_keepakonf"));
+    let mut helper = Helper::spawn_with(exe, Elevation::Direct, false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let op = SysOp::FullCopy {
+        path: dir.path().join("nested/motd"),
+        content: b"v".to_vec(),
+        mode: Some(0o644),
+    };
+
+    assert!(matches!(
+        helper.check(&op).unwrap(),
+        SysVerdict::Drifted { .. }
+    ));
+    assert_eq!(helper.apply(&op).unwrap(), Ok(()));
+    assert!(matches!(helper.check(&op).unwrap(), SysVerdict::Conforms));
+
+    drop(helper); // closes stdin, the serve loop exits, wait() reaps
+}
+
+#[test]
+fn unavailable_elevation_does_not_spawn() {
+    let exe = Path::new(env!("CARGO_BIN_EXE_keepakonf"));
+    assert!(Helper::spawn_with(exe, Elevation::Unavailable, false).is_err());
 }
