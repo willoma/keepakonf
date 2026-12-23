@@ -36,7 +36,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
     for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "type" | "when" | "path" | "content" | "source" | "mode" => {}
+            "path" | "content" | "source" | "mode" => {}
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"
@@ -328,9 +328,12 @@ mod tests {
         group_path: &Path,
     ) -> Result<File, String> {
         let raw: Value = serde_yaml_ng::from_str(yaml).unwrap();
-        let Value::Mapping(map) = raw else {
+        let Value::Mapping(mut map) = raw else {
             panic!("test input must be a map");
         };
+        // Mirror dispatch: kinds see arguments only.
+        map.remove("type");
+        map.remove("when");
         let mut group = crate::config::Scope::new("g");
         for (name, raw_v) in group_defaults {
             let v: Value = serde_yaml_ng::from_str(raw_v).unwrap();
