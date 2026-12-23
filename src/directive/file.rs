@@ -292,16 +292,13 @@ fn scalar(value: &Value) -> Option<String> {
 /// Validate and normalize `path:` + `user:` into a target. `~/` prefixes
 /// and plain relative paths resolve under the target user's home;
 /// `~user/` names a target account like `user:` does (they must agree);
-/// absolute paths are system scope. `..` is resolved and escaping home
-/// is an error.
+/// absolute paths are system scope — `user:` then only sets ownership.
+/// `..` is resolved and escaping home is an error.
 fn resolve(raw: &str, user: Option<&str>) -> Result<Target, String> {
     if raw.starts_with('/') {
-        if user.is_some() {
-            return Err("'user' does not apply to absolute paths".into());
-        }
         return Ok(Target::System {
             path: PathBuf::from(raw),
-            owner: None,
+            owner: user.map(account_owner).transpose()?,
         });
     }
 
@@ -361,6 +358,16 @@ fn resolve(raw: &str, user: Option<&str>) -> Result<Target, String> {
             }
         }
     }
+}
+
+/// A named account as a write owner — the `user:` argument's ownership
+/// meaning, independent of where the path lands.
+fn account_owner(name: &str) -> Result<Owner, String> {
+    let acct = crate::users::account(name)?;
+    Ok(Owner {
+        uid: acct.uid,
+        gid: acct.gid,
+    })
 }
 
 /// Read a `source:` payload — a path resolved under the config directory
@@ -554,10 +561,13 @@ mod tests {
     }
 
     #[test]
-    fn user_arg_on_absolute_path_is_an_error() {
-        let err =
-            parse_directive("type: file\npath: /etc/fstab\ncontent: x\nuser: root").unwrap_err();
-        assert!(err.contains("absolute"), "{err}");
+    fn user_arg_on_absolute_path_sets_ownership() {
+        // `user:` outside the home it resolves is an ownership override —
+        // a file owned by someone outside their home.
+        let f = parse_directive("type: file\npath: /etc/fstab\ncontent: x\nuser: root").unwrap();
+        let (path, owner) = abs(&f);
+        assert_eq!(path, PathBuf::from("/etc/fstab"));
+        assert_eq!(owner, Some(Owner { uid: 0, gid: 0 }));
     }
 
     #[test]

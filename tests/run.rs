@@ -948,16 +948,31 @@ fn user_self_is_plain_user_scope() {
 }
 
 #[test]
-fn user_on_absolute_path_is_a_load_error() {
+fn user_on_absolute_path_owns_the_file() {
+    use std::os::unix::fs::MetadataExt;
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
     let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
     write(
         &confdir(&xdg),
-        "a.yaml",
-        "- type: file\n  path: /etc/fstab\n  content: x\n  user: root\n",
+        "sys.yaml",
+        &format!(
+            "- type: file\n  path: {}\n  content: hi\n  user: {}\n",
+            target.display(),
+            me.name
+        ),
     );
-    let out = run(&xdg);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).contains("absolute"), "{}", stderr(&out));
+    // `user:` is an ownership override: the write goes through the helper
+    // (fake — unprivileged, so chown-to-self is the observable assertion).
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let md = fs::metadata(&target).unwrap();
+    assert_eq!((md.uid(), md.gid()), (me.uid, me.gid));
 }
 
 #[test]

@@ -76,7 +76,11 @@ Writing into another account's home goes through the
 placed as root but chowned to the target user — alice's files are never
 left root-owned, and directories the write creates get the same owner.
 `path: ~alice/…` is exactly equivalent. `user:` naming the invoking
-account is ordinary user scope; `user:` on an absolute path is an error.
+account is ordinary user scope.
+
+`user:` also carries over to absolute paths — `user: alice` with
+`path: /etc/foo.conf` writes a root-mediated file owned by alice, so a
+file can be owned by someone outside their own home directory.
 
 ### `mode` (optional)
 
