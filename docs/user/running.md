@@ -43,6 +43,30 @@ will change the system.
 - Under `pkexec`, the first elevation may install a polkit policy so
   prompts name keepakonf and are remembered for a few minutes — optional.
 
+### Passwordless elevation
+
+For fully unattended runs, `keepakonf passwordless enable` installs a
+**passwordless grant**: a root-owned file in the elevation front-end's own
+configuration (`pkexec`, `sudo` or `doas`, whichever the run would use)
+exempting your account from authenticating when spawning the system
+helper. It elevates once to write the grant, after which system-scope
+runs never prompt.
+
+A grant is dangerous by construction: the system helper executes whatever
+operations it is streamed, so the grant is comparable to `NOPASSWD: ALL`
+for your account. `enable` shows exactly what will be installed and asks
+for confirmation — opt-in only, never automatic. `run0` cannot hold a
+keepakonf grant (its authorization gate is shared by all transient
+units), and `enable` says so plainly.
+
+- `keepakonf passwordless enable` — install the grant, naming the file
+  written and the revocation path;
+- `keepakonf passwordless disable` — revoke the grant, restoring
+  per-run prompting;
+- `keepakonf passwordless` — report which grant is installed, for which
+  front-end and in which file; read-only, never elevates (exit 0 when a
+  grant is installed, 1 when not — scriptable).
+
 ## Flags
 
 | flag | effect |
@@ -70,6 +94,9 @@ Matched groups pull in their [`depends`](groups.md) chains transitively.
 - `keepakonf context` — print the five injected
   [context vars](conditions.md) (`hostname`, `distrib`, `family`, `codename`,
   `confdir`) and exit 0. This is what `when` conditions test.
+- `keepakonf passwordless [enable|disable]` — manage the
+  [passwordless grant](#passwordless-elevation); bare `passwordless`
+  reports status (0 installed, 1 not, 2 error).
 - `keepakonf init [URL]`, `keepakonf sync [URL]` — declared on the command
   line but not implemented in this version; they exit 2.
 

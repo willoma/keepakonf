@@ -49,6 +49,19 @@ pub enum Commands {
 
     /// Print the injected context vars and exit
     Context,
+
+    /// Manage passwordless elevation grants — system scope without a
+    /// per-run credential prompt. Bare `passwordless` reports the
+    /// installed grant(s) and never elevates.
+    ///
+    /// A grant lets every keepakonf run by the granted user execute
+    /// system-scope operations as root without authenticating — the
+    /// system helper is a thin executor of streamed ops, so this is
+    /// comparable to NOPASSWD: ALL for the binary. Opt-in only.
+    Passwordless {
+        /// `enable` installs the grant, `disable` revokes it; omitted: report status
+        action: Option<crate::passwordless::Action>,
+    },
 }
 
 /// Entry point for the CLI face. Returns the process exit code:
@@ -87,6 +100,7 @@ where
             println!("confdir: {}", ctx.confdir);
             0
         }
+        Some(Commands::Passwordless { action }) => crate::passwordless::run(action),
         Option::None => check_apply(&args),
     }
 }

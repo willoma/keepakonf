@@ -66,3 +66,7 @@ _Avoid_: daemon, agent, privileged service
 **Elevation front-end**:
 An external tool keepakonf invokes to spawn the **System helper** as root — `pkexec`, `sudo`, `doas` or `run0`, probed in that order.
 _Avoid_: privilege escalation tool
+
+**Passwordless grant**:
+A root-owned file in an **Elevation front-end**'s own configuration that exempts an account from authenticating when spawning the **System helper** — installed and revoked by `keepakonf passwordless`. Since the **System helper** executes whatever operations it is streamed, a grant is comparable to unrestricted passwordless root access for the granted account; it is strictly opt-in.
+_Avoid_: exemption, trust entry
