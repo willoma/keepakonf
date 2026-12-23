@@ -1,7 +1,7 @@
 mod file;
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_yaml_ng::Value;
 
@@ -9,7 +9,7 @@ use crate::config::{Env, Error};
 
 use crate::when::Cond;
 
-pub use file::File;
+use file::File;
 
 /// A parsed directive — the unit of the expected configuration. The `type`
 /// key discriminates; the kind carries that type's validated arguments.
@@ -48,7 +48,7 @@ impl Directive {
     /// One-line identity for reports — what the directive manages.
     pub fn describe(&self, home: &Path) -> String {
         match &self.kind {
-            Kind::File(f) => PathBuf::from(home).join(&f.path).display().to_string(),
+            Kind::File(f) => f.describe(home),
         }
     }
 }

@@ -15,13 +15,13 @@ use super::At;
 pub struct File {
     /// Normalized path relative to the target user's home — never empty,
     /// never escapes home.
-    pub path: PathBuf,
+    path: PathBuf,
     /// Verbatim content to place — the inline scalar or the payload file's
     /// bytes.
-    pub content: Vec<u8>,
+    content: Vec<u8>,
     /// Declared permissions, when `mode:` is set — compared and applied
     /// exactly (`& 0o777`).
-    pub mode: Option<u32>,
+    mode: Option<u32>,
 }
 
 /// `file` arguments known to the schema but landing in a later version.
@@ -86,6 +86,11 @@ impl File {
     /// The absolute managed path — `path` relative to `home`.
     fn abs(&self, home: &Path) -> PathBuf {
         home.join(&self.path)
+    }
+
+    /// One-line identity for reports — the absolute managed path.
+    pub fn describe(&self, home: &Path) -> String {
+        self.abs(home).display().to_string()
     }
 
     /// Existence plus byte-exact content — ownership is unchecked; mode is
