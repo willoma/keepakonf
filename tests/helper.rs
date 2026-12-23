@@ -6,9 +6,14 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Mutex;
 
-use keepakonf::elevate::{Elevation, HELPER_ARG, Helper, Reply, Request, SysOp, SysVerdict};
+use keepakonf::elevate::{
+    Elevation, Frontend, HELPER_ARG, Helper, Reply, Request, SysOp, SysVerdict,
+};
 
 fn helper() -> (Child, impl Write, impl Iterator<Item = Reply>) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_keepakonf"))
@@ -180,4 +185,137 @@ fn parent_side_transport_round_trip() {
 fn unavailable_elevation_does_not_spawn() {
     let exe = Path::new(env!("CARGO_BIN_EXE_keepakonf"));
     assert!(Helper::spawn_with(exe, Elevation::Unavailable, false).is_err());
+}
+
+/// A fake elevation front-end: logs its argv, skips its own flags, execs
+/// the rest — enough to verify how keepakonf invokes it, not to emulate
+/// the real tools' authorization semantics.
+const FAKE_FRONTEND: &str = r#"#!/bin/sh
+printf '%s\n' "$@" >> "{LOG}"
+while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
+exec "$@"
+"#;
+
+/// Serializes tests mutating PATH — env is process-global.
+static PATH_LOCK: Mutex<()> = Mutex::new(());
+
+/// A tempdir prepended to PATH, holding fake front-ends. `{LOG}` in the
+/// script is replaced by the argv log's path.
+struct FakePath {
+    dir: tempfile::TempDir,
+    old_path: OsString,
+}
+
+impl FakePath {
+    fn with(tools: &[&str], script: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let body = script.replace("{LOG}", &dir.path().join("argv.log").display().to_string());
+        for tool in tools {
+            let path = dir.path().join(tool);
+            std::fs::write(&path, &body).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let old_path = std::env::var_os("PATH").unwrap_or_default();
+        let mut paths = vec![dir.path().to_path_buf()];
+        paths.extend(std::env::split_paths(&old_path));
+        // SAFETY: PATH_LOCK serializes env mutation across these tests.
+        unsafe { std::env::set_var("PATH", std::env::join_paths(paths).unwrap()) };
+        Self { dir, old_path }
+    }
+
+    /// The argv the fakes were invoked with, one argument per line.
+    fn argv_log(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("argv.log")).unwrap_or_default()
+    }
+}
+
+impl FakePath {
+    fn reset_log(&self) {
+        std::fs::remove_file(self.dir.path().join("argv.log")).ok();
+    }
+}
+
+impl Drop for FakePath {
+    fn drop(&mut self) {
+        // SAFETY: same as construction — under PATH_LOCK.
+        unsafe { std::env::set_var("PATH", &self.old_path) };
+    }
+}
+
+#[test]
+fn via_frontend_invokes_tool_then_helper() {
+    let _guard = PATH_LOCK.lock().unwrap();
+    let fakes = FakePath::with(&["sudo"], FAKE_FRONTEND);
+    let exe = Path::new(env!("CARGO_BIN_EXE_keepakonf"));
+
+    // Non-interactive: fail-fast flag, then the binary, then helper mode.
+    let mut helper = Helper::spawn_with(exe, Elevation::Via(Frontend::Sudo), false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let op = SysOp::FullCopy {
+        path: dir.path().join("x"),
+        content: b"v".to_vec(),
+        mode: None,
+    };
+    assert!(matches!(
+        helper.check(&op).unwrap(),
+        SysVerdict::Drifted { .. }
+    ));
+    assert_eq!(
+        fakes.argv_log(),
+        format!("-n\n{}\n{HELPER_ARG}\n", exe.display())
+    );
+    drop(helper);
+
+    // Interactive: no fail-fast flag — a prompt may block.
+    fakes.reset_log();
+    let helper = Helper::spawn_with(exe, Elevation::Via(Frontend::Sudo), true).unwrap();
+    drop(helper);
+    assert_eq!(
+        fakes.argv_log(),
+        format!("{}\n{HELPER_ARG}\n", exe.display())
+    );
+}
+
+#[test]
+fn pkexec_spawn_offers_policy_install_best_effort() {
+    let _guard = PATH_LOCK.lock().unwrap();
+    let fakes = FakePath::with(&["pkexec"], FAKE_FRONTEND);
+    let exe = Path::new(env!("CARGO_BIN_EXE_keepakonf"));
+
+    // The helper answers InstallPolicy with an error unprivileged — the
+    // spawn ignores it and the session still serves ops.
+    let mut helper = Helper::spawn_with(exe, Elevation::Via(Frontend::Pkexec), false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let op = SysOp::FullCopy {
+        path: dir.path().join("x"),
+        content: b"v".to_vec(),
+        mode: None,
+    };
+    assert!(matches!(
+        helper.check(&op).unwrap(),
+        SysVerdict::Drifted { .. }
+    ));
+    assert_eq!(
+        fakes.argv_log(),
+        format!(
+            "--disable-internal-agent\n{}\n{HELPER_ARG}\n",
+            exe.display()
+        )
+    );
+}
+
+#[test]
+fn frontend_failure_surfaces_as_helper_exit() {
+    let _guard = PATH_LOCK.lock().unwrap();
+    // A front-end that denies (pkexec's 127, sudo's 1) leaves a dead pipe —
+    // the parent degrades to an error instead of hanging.
+    let _fakes = FakePath::with(&["sudo"], "#!/bin/sh\nexit 127\n");
+    let exe = Path::new(env!("CARGO_BIN_EXE_keepakonf"));
+    let mut helper = Helper::spawn_with(exe, Elevation::Via(Frontend::Sudo), false).unwrap();
+    let op = SysOp::FullCopy {
+        path: "/whatever".into(),
+        content: vec![],
+        mode: None,
+    };
+    assert!(helper.check(&op).is_err());
 }
