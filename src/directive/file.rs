@@ -61,10 +61,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
                 )));
             }
             key => {
-                return Err(at.err(format!(
-                    "unrecognized argument '{key}' for type 'file' \
-                     (known arguments: path, content, source, mode, user, group)"
-                )));
+                return Err(at.err(format!("unrecognized argument '{key}' for type 'file'")));
             }
         }
     }

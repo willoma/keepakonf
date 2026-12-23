@@ -54,7 +54,7 @@ will change the system.
 | `-q`, `--quiet` | print errors only; conflicts with `-v` |
 
 `-g` patterns are **case-insensitive globs** (`*`, `?`, `[…]`) over group
-names. A pattern matching nothing is an error listing the available groups.
+names. A pattern matching nothing is an error.
 Matched groups pull in their [`depends`](groups.md) chains transitively.
 
 ## Exit codes

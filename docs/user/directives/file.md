@@ -132,5 +132,4 @@ that user, and [`group:`](#group-optional) overrides the group. See
 
 The schema reserves `format`, `ensure`, `fields`, `lines`
 and `block` for later versions — declaring one errors as *not implemented in
-this version*. Any other unrecognized argument is a load error naming the
-known arguments (`path`, `content`, `source`, `mode`, `user`, `group`).
+this version*. Any other unrecognized argument is a load error.

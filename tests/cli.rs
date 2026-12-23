@@ -90,7 +90,6 @@ fn unmatched_group_pattern_is_an_error() {
         assert_eq!(out.status.code(), Some(2));
         let stderr = stderr(&out);
         assert!(stderr.contains("no group matches"), "{stderr}");
-        assert!(stderr.contains("base"), "{stderr}");
     }
 }
 

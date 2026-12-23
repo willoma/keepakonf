@@ -31,7 +31,7 @@ when:
     - ubuntu
 ```
 
-An unknown context var name is a load error naming the testable vars.
+An unknown context var name is a load error.
 
 ## Context vars
 
