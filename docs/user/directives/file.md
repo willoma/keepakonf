@@ -82,6 +82,25 @@ account is ordinary user scope.
 `path: /etc/foo.conf` writes a root-mediated file owned by alice, so a
 file can be owned by someone outside their own home directory.
 
+### `group` (optional)
+
+The file's owning group, by name — overriding the default (the writer's
+primary group: yours for a home file, root's for a system path, the target
+user's under `user:`/`~user`):
+
+```yaml
+- type: file
+  path: /etc/shared-tool/config
+  group: wheel
+  content: |
+    option = value
+```
+
+`group:` combines freely with `user:` — `user: alice` + `group: staff`
+lands `alice:staff`. On your own files, a group you belong to is applied
+in-process; a group outside your memberships routes the write through the
+system helper, like any other system-scope operation.
+
 ### `mode` (optional)
 
 The file's permissions, as a **string of octal digits** — `mode: "600"` or
@@ -106,11 +125,12 @@ file lands `0644 & ~umask`.
 
 Ownership is not checked — it is only enforced on writes: system-scope
 files land root:root, files under another account's home land owned by
-that user. See [Applying](../apply.md) for what a write does.
+that user, and [`group:`](#group-optional) overrides the group. See
+[Applying](../apply.md) for what a write does.
 
 ## Not-yet-implemented arguments
 
-The schema reserves `group`, `format`, `ensure`, `fields`, `lines`
+The schema reserves `format`, `ensure`, `fields`, `lines`
 and `block` for later versions — declaring one errors as *not implemented in
 this version*. Any other unrecognized argument is a load error naming the
-known arguments (`path`, `content`, `source`, `mode`, `user`).
+known arguments (`path`, `content`, `source`, `mode`, `user`, `group`).

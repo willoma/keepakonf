@@ -127,7 +127,7 @@ fn check_apply(args: &Args) -> i32 {
     // Elevation preflight: the run prompts at most once, before any work
     // (ADR-0002) — only when a check needs root or `-a` makes apply
     // certain. Anything else spawns the helper lazily at apply time.
-    let ops = crate::engine::system_ops(&groups, &ctx);
+    let ops = crate::engine::system_ops(&groups, &home, &ctx);
     let mut sys =
         crate::elevate::System::preflight(&ops, args.apply, std::io::stdin().is_terminal());
     let mut outcomes = crate::engine::check(&groups, &home, &ctx, &mut sys);

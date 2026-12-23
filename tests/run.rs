@@ -987,3 +987,90 @@ fn unknown_user_is_a_load_error() {
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).contains("unknown user"), "{}", stderr(&out));
 }
+
+#[test]
+fn group_in_own_groups_applies_locally() {
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let gname = keepakonf::users::group_name(me.gid).unwrap();
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        &format!("- type: file\n  path: .x\n  content: hi\n  group: {gname}\n"),
+    );
+    // Own group — chgrp needs no helper: no front-end required on PATH.
+    let empty = tempfile::tempdir().unwrap();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", empty.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    use std::os::unix::fs::MetadataExt;
+    let md = fs::metadata(xdg.path().join(".x")).unwrap();
+    assert_eq!((md.uid(), md.gid()), (me.uid, me.gid));
+}
+
+#[test]
+fn group_outside_own_groups_goes_through_the_helper() {
+    if as_root() {
+        return;
+    }
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: .x\n  content: hi\n  group: root\n",
+    );
+    // `group: root` is not chgrp-able unprivileged — the write routes
+    // through the helper. The fake helper can't chown either, but the
+    // argv log proves the op was root-mediated and the error is clean.
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert!(front.path().join("argv.log").exists());
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("error:"), "{}", stdout(&out));
+}
+
+#[test]
+fn group_on_absolute_path_is_group_owned() {
+    use std::os::unix::fs::MetadataExt;
+    let me = keepakonf::users::by_uid(keepakonf::users::euid().unwrap()).unwrap();
+    let gname = keepakonf::users::group_name(me.gid).unwrap();
+    let xdg = tempfile::tempdir().unwrap();
+    let target = xdg.path().join("etc/foo.conf");
+    write(
+        &confdir(&xdg),
+        "sys.yaml",
+        &format!(
+            "- type: file\n  path: {}\n  content: hi\n  group: {gname}\n",
+            target.display()
+        ),
+    );
+    let front = sudo_only_dir();
+    let out = keepakonf_in(&xdg)
+        .env("PATH", front.path())
+        .arg("-a")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let md = fs::metadata(&target).unwrap();
+    assert_eq!(md.gid(), me.gid);
+}
+
+#[test]
+fn unknown_group_is_a_load_error() {
+    let xdg = tempfile::tempdir().unwrap();
+    write(
+        &confdir(&xdg),
+        "a.yaml",
+        "- type: file\n  path: x\n  content: y\n  group: keepakonf-no-such-group\n",
+    );
+    let out = run(&xdg);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("unknown group"), "{}", stderr(&out));
+}

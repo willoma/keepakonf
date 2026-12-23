@@ -2,6 +2,7 @@
 //! libc dependency. NSS-only accounts (LDAP…) don't resolve in this
 //! version.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -29,13 +30,76 @@ pub fn by_uid(uid: u32) -> Option<Account> {
         .find(|a| a.uid == uid)
 }
 
+/// Look up a group's gid by name in `/etc/group`.
+pub fn group(name: &str) -> Result<u32, String> {
+    let text =
+        fs::read_to_string("/etc/group").map_err(|e| format!("cannot read /etc/group: {e}"))?;
+    // name:passwd:gid:members
+    for line in text.lines() {
+        let mut f = line.split(':');
+        let (Some(n), _, Some(gid), _) = (f.next(), f.next(), f.next(), f.next()) else {
+            continue;
+        };
+        if n == name {
+            return gid
+                .parse()
+                .map_err(|_| format!("malformed gid for group '{name}'"));
+        }
+    }
+    Err(format!("unknown group '{name}'"))
+}
+
+/// The name of the group with `gid`, when it exists in `/etc/group`.
+pub fn group_name(gid: u32) -> Option<String> {
+    fs::read_to_string("/etc/group")
+        .ok()?
+        .lines()
+        .find_map(|line| {
+            let mut f = line.split(':');
+            let (name, _, g) = (f.next()?, f.next()?, f.next()?);
+            (g.parse() == Ok(gid)).then(|| name.to_string())
+        })
+}
+
 /// The effective uid, read from `/proc/self/status` — field 3 of the
 /// `Uid:` line (real, effective, saved, fs).
 pub fn euid() -> Option<u32> {
+    status_id("Uid:")
+}
+
+/// The effective gid, read from `/proc/self/status` — field 3 of the
+/// `Gid:` line.
+pub fn egid() -> Option<u32> {
+    status_id("Gid:")
+}
+
+/// The gids this process may chgrp into without privileges — the
+/// effective gid plus the supplementary `Groups:` list.
+pub fn groups() -> BTreeSet<u32> {
+    let Ok(text) = fs::read_to_string("/proc/self/status") else {
+        return BTreeSet::new();
+    };
+    let mut gids = BTreeSet::new();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("Gid:") {
+            if let Some(gid) = rest.split_whitespace().nth(2).and_then(|s| s.parse().ok()) {
+                gids.insert(gid);
+            }
+        } else if let Some(rest) = line.strip_prefix("Groups:") {
+            gids.extend(
+                rest.split_whitespace()
+                    .filter_map(|s| s.parse::<u32>().ok()),
+            );
+        }
+    }
+    gids
+}
+
+fn status_id(key: &str) -> Option<u32> {
     fs::read_to_string("/proc/self/status")
         .ok()?
         .lines()
-        .find(|l| l.starts_with("Uid:"))
+        .find(|l| l.starts_with(key))
         .and_then(|l| l.split_whitespace().nth(2)?.parse().ok())
 }
 
@@ -93,6 +157,22 @@ mod tests {
         let me = by_uid(euid().unwrap()).unwrap();
         assert_eq!(me.uid, euid().unwrap());
         assert!(me.home.is_absolute());
+    }
+
+    #[test]
+    fn group_lookup_round_trips() {
+        assert_eq!(group("root"), Ok(0));
+        assert_eq!(group_name(0).as_deref(), Some("root"));
+        assert!(
+            group("keepakonf-definitely-no-such-group")
+                .unwrap_err()
+                .contains("unknown group")
+        );
+    }
+
+    #[test]
+    fn groups_include_the_egid() {
+        assert!(groups().contains(&egid().unwrap()));
     }
 
     #[test]

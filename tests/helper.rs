@@ -340,8 +340,8 @@ fn apply_with_owner_chowns_file_and_created_parents() {
         content: b"x".to_vec(),
         mode: None,
         owner: Some(keepakonf::elevate::Owner {
-            uid: me.uid,
-            gid: me.gid,
+            uid: Some(me.uid),
+            gid: Some(me.gid),
         }),
     };
     let (mut child, mut stdin, mut replies) = helper();

@@ -28,8 +28,15 @@ pub struct File {
 #[derive(Debug)]
 enum Target {
     /// Under the effective user's home — the invoking account's own files,
-    /// checked and applied in-process (ADR-0003).
-    Home(PathBuf),
+    /// checked and applied in-process (ADR-0003). `owner` is set only by a
+    /// `group:` the process may chgrp into; `root_write` routes the write
+    /// through the helper (a `group:` it may not) — checks still run
+    /// locally.
+    Home {
+        rel: PathBuf,
+        owner: Option<Owner>,
+        root_write: bool,
+    },
     /// An absolute path — system scope (`/etc/…`) or another account's
     /// home (`user:`/`~user`). Executed through the system helper;
     /// `owner` is who a root-mediated write chowns to — `None` lands
@@ -38,16 +45,16 @@ enum Target {
 }
 
 /// `file` arguments known to the schema but landing in a later version.
-const RESERVED_ARGS: &[&str] = &["group", "format", "ensure", "fields", "lines", "block"];
+const RESERVED_ARGS: &[&str] = &["format", "ensure", "fields", "lines", "block"];
 
 /// The `file` directive takes `path:` plus `content:` or `source:` (mutually
-/// exclusive), and optional `mode:`/`user:` — each resolves through the
-/// argument-defaults cascade.
+/// exclusive), and optional `mode:`/`user:`/`group:` — each resolves through
+/// the argument-defaults cascade.
 pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error> {
     for (key, _) in map {
         let key = key.as_str().unwrap();
         match key {
-            "path" | "content" | "source" | "mode" | "user" => {}
+            "path" | "content" | "source" | "mode" | "user" | "group" => {}
             key if RESERVED_ARGS.contains(&key) => {
                 return Err(at.err(format!(
                     "file argument '{key}' is not implemented in this version"
@@ -56,7 +63,7 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
             key => {
                 return Err(at.err(format!(
                     "unrecognized argument '{key}' for type 'file' \
-                     (known arguments: path, content, source, mode, user)"
+                     (known arguments: path, content, source, mode, user, group)"
                 )));
             }
         }
@@ -70,10 +77,18 @@ pub(super) fn parse(at: &At, map: &Mapping, env: &mut Env) -> Result<File, Error
             None => return Err(at.err("'user' must be a string")),
         },
     };
+    let group = match env.arg(map, "group") {
+        None => None,
+        Some(v) => match v.as_str() {
+            Some("") => return Err(at.err("'group' must not be empty")),
+            Some(g) => Some(crate::users::group(g).map_err(|e| at.err(e))?),
+            None => return Err(at.err("'group' must be a string")),
+        },
+    };
     let target = match env.arg(map, "path") {
         None => return Err(at.err("'file' requires 'path'")),
         Some(v) => match v.as_str() {
-            Some(raw) => resolve(raw, user.as_deref()).map_err(|msg| at.err(msg))?,
+            Some(raw) => resolve(raw, user.as_deref(), group).map_err(|msg| at.err(msg))?,
             None => return Err(at.err("'path' must be a string")),
         },
     };
@@ -168,23 +183,27 @@ impl File {
     /// absolute path itself for system-scope targets.
     fn abs(&self, home: &Path) -> PathBuf {
         match &self.target {
-            Target::Home(rel) => home.join(rel),
+            Target::Home { rel, .. } => home.join(rel),
             Target::System { path, .. } => path.clone(),
         }
     }
 
     /// The system-scope op this file becomes — `None` for user-scope
-    /// (effective-user) targets.
-    pub(crate) fn sys_op(&self) -> Option<SysOp> {
-        match &self.target {
-            Target::Home(_) => None,
-            Target::System { path, owner } => Some(SysOp::FullCopy {
-                path: path.clone(),
-                content: self.content.clone(),
-                mode: self.mode,
-                owner: *owner,
-            }),
-        }
+    /// targets applied in-process.
+    pub(crate) fn sys_op(&self, home: &Path) -> Option<SysOp> {
+        let (path, owner) = match &self.target {
+            Target::Home {
+                root_write: false, ..
+            } => return None,
+            Target::Home { rel, owner, .. } => (home.join(rel), *owner),
+            Target::System { path, owner } => (path.clone(), *owner),
+        };
+        Some(SysOp::FullCopy {
+            path,
+            content: self.content.clone(),
+            mode: self.mode,
+            owner,
+        })
     }
 
     /// One-line identity for reports — the absolute managed path.
@@ -195,17 +214,22 @@ impl File {
     /// Existence plus byte-exact content — see `check_target`; system
     /// targets go through `sys`.
     pub fn check(&self, home: &Path, sys: &mut System) -> Verdict {
-        match self.sys_op() {
+        match self.sys_op(home) {
             None => check_target(&self.abs(home), &self.content, self.mode),
             Some(op) => sys.check(&op),
         }
     }
 
-    /// Atomic write — see `apply_target`; system targets go through `sys`.
+    /// Atomic write — see `apply_target`; system targets and `root_write`
+    /// homes go through `sys`.
     pub fn apply(&self, home: &Path, sys: &mut System) -> Result<(), String> {
-        match self.sys_op() {
-            None => apply_target(&self.abs(home), &self.content, self.mode, None),
-            Some(op) => sys.apply(&op),
+        match &self.target {
+            Target::Home {
+                root_write: false,
+                rel,
+                owner,
+            } => apply_target(&home.join(rel), &self.content, self.mode, *owner),
+            _ => sys.apply(&self.sys_op(home).expect("non-local targets have an op")),
         }
     }
 }
@@ -241,7 +265,7 @@ pub(crate) fn apply_target(
             .create(d)
             .map_err(|e| format!("cannot create {d:?}: {e}"))?;
         if let Some(Owner { uid, gid }) = owner {
-            std::os::unix::fs::chown(d, Some(uid), Some(gid))
+            std::os::unix::fs::chown(d, uid, gid)
                 .map_err(|e| format!("cannot chown {d:?}: {e}"))?;
         }
     }
@@ -269,7 +293,7 @@ pub(crate) fn apply_target(
             f.set_permissions(fs::Permissions::from_mode(mode))?;
         }
         if let Some(Owner { uid, gid }) = owner {
-            std::os::unix::fs::chown(&tmp, Some(uid), Some(gid))?;
+            std::os::unix::fs::chown(&tmp, uid, gid)?;
         }
         fs::rename(&tmp, target)
     })();
@@ -289,16 +313,28 @@ fn scalar(value: &Value) -> Option<String> {
     }
 }
 
-/// Validate and normalize `path:` + `user:` into a target. `~/` prefixes
-/// and plain relative paths resolve under the target user's home;
-/// `~user/` names a target account like `user:` does (they must agree);
-/// absolute paths are system scope — `user:` then only sets ownership.
-/// `..` is resolved and escaping home is an error.
-fn resolve(raw: &str, user: Option<&str>) -> Result<Target, String> {
+/// Validate and normalize `path:` + `user:` + `group:` into a target.
+/// `~/` prefixes and plain relative paths resolve under the target user's
+/// home; `~user/` names a target account like `user:` does (they must
+/// agree); absolute paths are system scope — `user:`/`group:` then only
+/// set ownership. `..` is resolved and escaping home is an error.
+fn resolve(raw: &str, user: Option<&str>, group: Option<u32>) -> Result<Target, String> {
     if raw.starts_with('/') {
+        let owner = match (user, group) {
+            (None, None) => None,
+            // Absolute paths default to the writer's ids — root:root under
+            // elevation; `user:`/`group:` override each side.
+            (user, group) => {
+                let acct = user.map(crate::users::account).transpose()?;
+                Some(Owner {
+                    uid: acct.as_ref().map(|a| a.uid),
+                    gid: group.or(acct.as_ref().map(|a| a.gid)),
+                })
+            }
+        };
         return Ok(Target::System {
             path: PathBuf::from(raw),
-            owner: user.map(account_owner).transpose()?,
+            owner,
         });
     }
 
@@ -340,33 +376,38 @@ fn resolve(raw: &str, user: Option<&str>) -> Result<Target, String> {
         return Err("'path' must not be empty".into());
     }
 
-    match user {
-        // The invoking account's own files — pure user scope (ADR-0003).
-        None => Ok(Target::Home(out)),
-        Some(name) => {
-            let acct = crate::users::account(name)?;
-            if Some(acct.uid) == crate::users::euid() {
-                Ok(Target::Home(out))
-            } else {
-                Ok(Target::System {
-                    path: acct.home.join(&out),
-                    owner: Some(Owner {
-                        uid: acct.uid,
-                        gid: acct.gid,
-                    }),
-                })
-            }
-        }
+    let acct = match user {
+        Some(name) => Some(crate::users::account(name)?),
+        None => None,
+    };
+    // A `user:`/`~user` naming another account — helper-executed and
+    // chowned to them; `group:` overrides their primary group.
+    if let Some(acct) = &acct
+        && Some(acct.uid) != crate::users::euid()
+    {
+        return Ok(Target::System {
+            path: acct.home.join(&out),
+            owner: Some(Owner {
+                uid: Some(acct.uid),
+                gid: Some(group.unwrap_or(acct.gid)),
+            }),
+        });
     }
-}
-
-/// A named account as a write owner — the `user:` argument's ownership
-/// meaning, independent of where the path lands.
-fn account_owner(name: &str) -> Result<Owner, String> {
-    let acct = crate::users::account(name)?;
-    Ok(Owner {
-        uid: acct.uid,
-        gid: acct.gid,
+    // The invoking account's own files — `group:` pins the file's group:
+    // chgrp it in-process when it's one of the process's gids (root
+    // chowns anything), else the write goes through the helper and
+    // chowns back to the effective user.
+    let root_write = group.is_some_and(|gid| {
+        crate::users::euid() != Some(0) && !crate::users::groups().contains(&gid)
+    });
+    let owner = group.map(|gid| Owner {
+        uid: root_write.then(|| crate::users::euid().unwrap_or(0)),
+        gid: Some(gid),
+    });
+    Ok(Target::Home {
+        rel: out,
+        owner,
+        root_write,
     })
 }
 
@@ -467,7 +508,7 @@ mod tests {
     /// The home-relative path a Home target carries.
     fn rel(f: &File) -> &Path {
         match &f.target {
-            Target::Home(rel) => rel,
+            Target::Home { rel, .. } => rel,
             Target::System { path, .. } => panic!("expected Home, got {path:?}"),
         }
     }
@@ -476,7 +517,7 @@ mod tests {
     fn abs(f: &File) -> (&Path, Option<Owner>) {
         match &f.target {
             Target::System { path, owner } => (path, *owner),
-            Target::Home(rel) => panic!("expected System, got {rel:?}"),
+            Target::Home { rel, .. } => panic!("expected System, got {rel:?}"),
         }
     }
 
@@ -534,7 +575,13 @@ mod tests {
         } else {
             let (path, owner) = abs(&f);
             assert_eq!(path, PathBuf::from("/root/.ssh/config"));
-            assert_eq!(owner, Some(Owner { uid: 0, gid: 0 }));
+            assert_eq!(
+                owner,
+                Some(Owner {
+                    uid: Some(0),
+                    gid: Some(0)
+                })
+            );
         }
     }
 
@@ -546,7 +593,13 @@ mod tests {
         } else {
             let (path, owner) = abs(&f);
             assert_eq!(path, PathBuf::from("/root/x"));
-            assert_eq!(owner, Some(Owner { uid: 0, gid: 0 }));
+            assert_eq!(
+                owner,
+                Some(Owner {
+                    uid: Some(0),
+                    gid: Some(0)
+                })
+            );
         }
     }
 
@@ -557,7 +610,7 @@ mod tests {
         assert!(err.contains("~root"), "{err}");
         assert!(err.contains("daemon"), "{err}");
         let same = parse_directive("type: file\npath: ~root/x\ncontent: x\nuser: root").unwrap();
-        assert!(same.sys_op().is_some() || crate::users::euid() == Some(0));
+        assert!(same.sys_op(Path::new("/h")).is_some() || crate::users::euid() == Some(0));
     }
 
     #[test]
@@ -567,7 +620,13 @@ mod tests {
         let f = parse_directive("type: file\npath: /etc/fstab\ncontent: x\nuser: root").unwrap();
         let (path, owner) = abs(&f);
         assert_eq!(path, PathBuf::from("/etc/fstab"));
-        assert_eq!(owner, Some(Owner { uid: 0, gid: 0 }));
+        assert_eq!(
+            owner,
+            Some(Owner {
+                uid: Some(0),
+                gid: Some(0)
+            })
+        );
     }
 
     #[test]
@@ -599,6 +658,126 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(rel(&f), PathBuf::from("x"));
+    }
+
+    /// The (owner, root_write) a Home target carries.
+    fn home_target(f: &File) -> (Option<Owner>, bool) {
+        match &f.target {
+            Target::Home {
+                owner, root_write, ..
+            } => (*owner, *root_write),
+            Target::System { path, .. } => panic!("expected Home, got {path:?}"),
+        }
+    }
+
+    #[test]
+    fn group_arg_on_absolute_path_keeps_the_root_uid() {
+        // `group:` alone touches the group only — the uid stays the
+        // writer's (root under elevation).
+        let f = parse_directive("type: file\npath: /etc/fstab\ncontent: x\ngroup: root").unwrap();
+        let (path, owner) = abs(&f);
+        assert_eq!(path, PathBuf::from("/etc/fstab"));
+        assert_eq!(
+            owner,
+            Some(Owner {
+                uid: None,
+                gid: Some(0)
+            })
+        );
+    }
+
+    #[test]
+    fn user_and_group_combine_on_absolute_path() {
+        let f =
+            parse_directive("type: file\npath: /etc/fstab\ncontent: x\nuser: daemon\ngroup: root")
+                .unwrap();
+        let (_, owner) = abs(&f);
+        // uid is daemon's (1 on essentially every system), gid overridden.
+        assert_eq!(owner.unwrap().gid, Some(0));
+    }
+
+    #[test]
+    fn group_in_own_groups_stays_local() {
+        let name = crate::users::group_name(crate::users::egid().unwrap())
+            .expect("the primary group has a name");
+        let f =
+            parse_directive(&format!("type: file\npath: x\ncontent: y\ngroup: {name}")).unwrap();
+        let (owner, root_write) = home_target(&f);
+        assert_eq!(
+            owner,
+            Some(Owner {
+                uid: None,
+                gid: Some(crate::users::egid().unwrap())
+            })
+        );
+        assert!(!root_write, "a chgrp-able group applies in-process");
+    }
+
+    #[test]
+    fn group_outside_own_groups_needs_the_helper() {
+        let f = parse_directive("type: file\npath: x\ncontent: y\ngroup: root").unwrap();
+        let (owner, root_write) = home_target(&f);
+        if crate::users::euid() == Some(0) {
+            assert!(!root_write, "root chowns anything in-process");
+        } else {
+            assert!(root_write, "an unchgrp-able group needs root");
+            assert_eq!(
+                owner,
+                Some(Owner {
+                    uid: Some(crate::users::euid().unwrap()),
+                    gid: Some(0)
+                })
+            );
+            // The write is a system op under the effective home.
+            let op = f.sys_op(Path::new("/h")).unwrap();
+            assert!(matches!(
+                op,
+                SysOp::FullCopy {
+                    owner: Some(Owner { gid: Some(0), .. }),
+                    ..
+                }
+            ));
+        }
+    }
+
+    #[test]
+    fn group_with_other_user_overrides_the_primary_gid() {
+        let f = parse_directive("type: file\npath: ~root/x\ncontent: y\ngroup: daemon").unwrap();
+        if crate::users::euid() == Some(0) {
+            // Root chowns anything in-process — uid stays the writer's.
+            let (owner, _) = home_target(&f);
+            assert_eq!(
+                owner,
+                Some(Owner {
+                    uid: None,
+                    gid: Some(crate::users::group("daemon").unwrap())
+                })
+            );
+        } else {
+            let (path, owner) = abs(&f);
+            assert_eq!(path, PathBuf::from("/root/x"));
+            assert_eq!(
+                owner,
+                Some(Owner {
+                    uid: Some(0),
+                    gid: Some(crate::users::group("daemon").unwrap())
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn group_must_be_a_nonempty_known_name() {
+        for (v, needle) in [
+            ("''", "'group'"),
+            ("42", "'group'"),
+            ("[x]", "'group'"),
+            ("keepakonf-no-such-group", "unknown group"),
+        ] {
+            let yaml = format!("type: file\npath: x\ncontent: y\ngroup: {v}");
+            let err = parse_directive(&yaml).unwrap_err();
+            assert!(err.contains(needle), "{v}: {err}");
+        }
     }
 
     #[test]

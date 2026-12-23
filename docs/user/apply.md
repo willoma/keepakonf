@@ -16,7 +16,8 @@ A failed write removes the temporary file.
 - Ownership follows the target: a system-scope write lands root:root, a
   file under another account's home ([`user:`](directives/file.md#user-optional)
   or `~user/`) is chowned to that user — as are the directories the write
-  creates.
+  creates. [`group:`](directives/file.md#group-optional) overrides the group
+  in every case.
 - A symlink at the path is replaced by the real file — the link is not
   followed.
 - A directory, or any non-regular file, at the path is an error.

@@ -43,7 +43,7 @@ enum Halt {
 
 /// The system ops this run's live directives declare — the elevation
 /// preflight's input. `when`-skipped directives never force elevation.
-pub fn system_ops(groups: &[&Group], ctx: &Context) -> Vec<crate::elevate::SysOp> {
+pub fn system_ops(groups: &[&Group], home: &Path, ctx: &Context) -> Vec<crate::elevate::SysOp> {
     groups
         .iter()
         .filter(|g| g.when.as_ref().is_none_or(|c| c.matches(ctx)))
@@ -52,7 +52,7 @@ pub fn system_ops(groups: &[&Group], ctx: &Context) -> Vec<crate::elevate::SysOp
                 .iter()
                 .filter(|d| d.when.as_ref().is_none_or(|c| c.matches(ctx)))
         })
-        .flat_map(|d| d.system_ops())
+        .flat_map(|d| d.system_ops(home))
         .collect()
 }
 

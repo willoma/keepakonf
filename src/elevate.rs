@@ -135,11 +135,12 @@ pub enum SysOp {
     },
 }
 
-/// The account a root-mediated write chowns to.
+/// What a root-mediated write chowns to — `None` keeps the writer's uid
+/// or gid (root's, under elevation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Owner {
-    pub uid: u32,
-    pub gid: u32,
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
 }
 
 impl SysOp {

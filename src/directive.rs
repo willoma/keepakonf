@@ -49,9 +49,9 @@ impl Directive {
 
     /// System-scope operations this directive needs the helper to execute
     /// as root — the elevation preflight's input.
-    pub fn system_ops(&self) -> Vec<crate::elevate::SysOp> {
+    pub fn system_ops(&self, home: &Path) -> Vec<crate::elevate::SysOp> {
         match &self.kind {
-            Kind::File(f) => f.sys_op().into_iter().collect(),
+            Kind::File(f) => f.sys_op(home).into_iter().collect(),
         }
     }
 
