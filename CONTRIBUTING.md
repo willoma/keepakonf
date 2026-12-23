@@ -2,9 +2,11 @@
 
 ## Checks
 
-CI runs on every push to `main` and every pull request:
+CI runs on every push to `main` and every pull request. During the Go
+port, the Rust tree lives in `rust/` — run cargo commands from there:
 
 ```
+cd rust
 cargo fmt --check
 cargo clippy -- -D warnings
 cargo test

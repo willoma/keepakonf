@@ -1,5 +1,8 @@
 # Releasing
 
+During the Go port, the Rust tree lives in `rust/` — run all commands
+below (including `cargo release`) from `rust/`.
+
 `version` in `Cargo.toml` is the single source of truth. A release is
 one command run on the maintainer's machine: [cargo-release] bumps the
 version, commits, tags, and pushes; the tag push then triggers the
