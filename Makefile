@@ -11,7 +11,9 @@ build:
 
 ## test: Run all suites
 test:
-	$(GO) test ./...
+	$(GO) run github.com/onsi/ginkgo/v2/ginkgo \
+		-r --randomize-all --randomize-suites \
+		--fail-on-pending --fail-on-empty --keep-going --race
 
 ## lint: Run golangci-lint
 lint:
