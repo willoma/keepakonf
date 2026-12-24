@@ -32,7 +32,6 @@ var _ = Describe("the CLI surface", func() {
 		Entry("init with a URL", "init", "https://example.com/cfg.git"),
 		Entry("sync", "sync"),
 		Entry("sync with a URL", "sync", "https://example.com/cfg.git"),
-		Entry("context", "context"),
 		Entry("passwordless", "passwordless"),
 		Entry("passwordless enable", "passwordless", "enable"),
 		Entry("the bare check/apply run"),

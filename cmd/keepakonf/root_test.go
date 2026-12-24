@@ -39,6 +39,17 @@ var _ = Describe("the command tree", func() {
 		Expect(stdout).NotTo(ContainSubstring("--system-helper"), "helper arg must stay hidden")
 	})
 
+	It("prints the determined context vars on `context`", func() {
+		stdout, err := execute("context")
+		Expect(err).NotTo(HaveOccurred())
+
+		for _, field := range []string{"hostname:", "os:", "arch:", "confdir:"} {
+			Expect(stdout).To(ContainSubstring(field), "missing "+field)
+		}
+
+		Expect(stdout).NotTo(MatchRegexp(`(?m)^\w+:\s*$`), "no var should print empty")
+	})
+
 	It("hides the default completion subcommand", func() {
 		stdout, err := execute("--help")
 		Expect(err).NotTo(HaveOccurred())
