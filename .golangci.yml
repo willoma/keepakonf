@@ -6,21 +6,31 @@ run:
 linters:
   default: all
   disable:
+    - arangolint # we do not use arangodb
+    - clickhouselint # we do not use clickhouse
     - cyclop # we prefer gocognit
     - depguard # we do not have a list of allowed or forbidden dependencies
     - exhaustruct # deprecated, but still in "all" linters
     - exhaustruct_v5 # we often create structures without exhaustive fields
     - gocyclo # we prefer gocognit
-    - gomodguard # deprecated, but still in "all" linters
+    - gomodguard_v2 # we do not have a list of allowed or forbidden dependencies
     - mnd # magic numbers are fine here
     - noinlineerr # we use inline error handling
     - nonamedreturns # conflicts with unnamedResult
+    - paralleltest # ginkgo bootstrap funcs don't t.Parallel
+    - promlinter # we do not use prometheus
+    - protogetter # we do not use protobuf
+    - rowserrcheck # we do not use SQL
+    - spancheck # we do not use opentelemetry
+    - sqlclosecheck # we do not use SQL
+    - testifylint # we do not use testify
+    - tparallel # ginkgo bootstrap funcs don't t.Parallel
+    - unqueryvet # we do not use SQL
     - wsl # deprecated, but still in "all" linters
+    - zerologlint # we do not use zerolog
     # additions for this codebase
     - gochecknoglobals # internal/version.Version is ldflags-stamped by design
     - testpackage # colocated white-box specs are this project's pattern
-    - paralleltest # ginkgo bootstrap funcs don't t.Parallel
-    - tparallel # ginkgo bootstrap funcs don't t.Parallel
     - funcorder # too opinionated for a port mirroring a Rust layout
 
   settings:
@@ -34,7 +44,7 @@ linters:
       lines: 100
       statements: 50
     gocognit:
-      min-complexity: 15
+      min-complexity: 10
     goconst:
       min-occurrences: 5
     gocritic:
@@ -66,14 +76,11 @@ linters:
       exported-fields-are-used: false
       local-variables-are-used: false
     varnamelen:
-      min-name-length: 2
+      min-name-length: 3
       ignore-decls:
         - f *os.File
-        - h http.Header
         - i int
-        - r *http.Request
         - r io.Reader
-        - w http.ResponseWriter
         - w io.Writer
     wrapcheck:
       extra-ignore-sigs:
@@ -112,7 +119,6 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/willoma/keepakonf)
         - localmodule
     gofumpt:
       extra:
