@@ -17,9 +17,14 @@ var _ = Describe("the CLI surface", func() {
 		session := keepakonf("--help")
 		Expect(session.ExitCode()).To(Equal(0))
 
-		for _, expected := range []string{"init", "sync", "context", "--apply", "--no-apply", "--group"} {
-			Expect(session.Out.Contents()).To(ContainSubstring(expected), "missing "+expected)
-		}
+		Expect(session.Out.Contents()).To(And(
+			ContainSubstring("init"),
+			ContainSubstring("sync"),
+			ContainSubstring("context"),
+			ContainSubstring("--apply"),
+			ContainSubstring("--no-apply"),
+			ContainSubstring("--group"),
+		))
 	})
 
 	DescribeTable("stubs unported slices with an operational error",

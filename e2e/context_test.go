@@ -13,12 +13,13 @@ var _ = Describe("context", func() {
 		session := keepakonfIn(GinkgoT().TempDir(), "context")
 		Expect(session.ExitCode()).To(Equal(0))
 
-		for _, field := range []string{"hostname:", "os:", "arch:", "confdir:"} {
-			Expect(session.Out.Contents()).To(ContainSubstring(field), "missing "+field)
-		}
-
-		Expect(session.Out.Contents()).NotTo(MatchRegexp(`(?m)^\w+:\s*$`),
-			"undetermined vars are hidden, not printed empty")
+		Expect(session.Out.Contents()).To(And(
+			ContainSubstring("hostname:"),
+			ContainSubstring("os:"),
+			ContainSubstring("arch:"),
+			ContainSubstring("confdir:"),
+			Not(MatchRegexp(`(?m)^\w+:\s*$`)), // undetermined vars are hidden, not printed empty
+		))
 	})
 
 	It("reflects XDG_CONFIG_HOME", func() {

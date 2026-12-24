@@ -30,21 +30,27 @@ var _ = Describe("the command tree", func() {
 	It("lists the full surface in --help", func() {
 		stdout := Successfully(execute("--help"))
 
-		for _, expected := range []string{"init", "sync", "context", "--apply", "--no-apply", "--group"} {
-			Expect(stdout).To(ContainSubstring(expected), "missing "+expected)
-		}
-
-		Expect(stdout).NotTo(ContainSubstring("--system-helper"), "helper arg must stay hidden")
+		Expect(stdout).To(And(
+			ContainSubstring("init"),
+			ContainSubstring("sync"),
+			ContainSubstring("context"),
+			ContainSubstring("--apply"),
+			ContainSubstring("--no-apply"),
+			ContainSubstring("--group"),
+			Not(ContainSubstring("--system-helper")), // helper arg stays hidden
+		))
 	})
 
 	It("prints the determined context vars on `context`", func() {
 		stdout := Successfully(execute("context"))
 
-		for _, field := range []string{"hostname:", "os:", "arch:", "confdir:"} {
-			Expect(stdout).To(ContainSubstring(field), "missing "+field)
-		}
-
-		Expect(stdout).NotTo(MatchRegexp(`(?m)^\w+:\s*$`), "no var should print empty")
+		Expect(stdout).To(And(
+			ContainSubstring("hostname:"),
+			ContainSubstring("os:"),
+			ContainSubstring("arch:"),
+			ContainSubstring("confdir:"),
+			Not(MatchRegexp(`(?m)^\w+:\s*$`)), // undetermined vars are hidden, not printed empty
+		))
 	})
 
 	It("hides the default completion subcommand", func() {
