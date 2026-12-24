@@ -17,9 +17,7 @@ var _ = Describe("Dir", func() {
 		GinkgoT().Setenv("XDG_CONFIG_HOME", xdg)
 		GinkgoT().Setenv("HOME", home)
 
-		dir, err := config.Dir()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(dir).To(Equal(filepath.Join(xdg, "keepakonf")))
+		Expect(config.Dir()).To(Equal(filepath.Join(xdg, "keepakonf")))
 	})
 
 	It("falls back to HOME/.config when XDG_CONFIG_HOME is unset", func() {
@@ -27,9 +25,7 @@ var _ = Describe("Dir", func() {
 		GinkgoT().Setenv("XDG_CONFIG_HOME", "")
 		GinkgoT().Setenv("HOME", home)
 
-		dir, err := config.Dir()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(dir).To(Equal(filepath.Join(home, ".config", "keepakonf")))
+		Expect(config.Dir()).To(Equal(filepath.Join(home, ".config", "keepakonf")))
 	})
 
 	It("ignores a relative XDG_CONFIG_HOME", func() {
@@ -37,17 +33,16 @@ var _ = Describe("Dir", func() {
 		GinkgoT().Setenv("XDG_CONFIG_HOME", "relative/dir")
 		GinkgoT().Setenv("HOME", home)
 
-		dir, err := config.Dir()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(dir).To(Equal(filepath.Join(home, ".config", "keepakonf")))
+		Expect(config.Dir()).To(Equal(filepath.Join(home, ".config", "keepakonf")))
 	})
 
 	It("errors when neither is usable", func() {
 		GinkgoT().Setenv("XDG_CONFIG_HOME", "relative/dir")
 		GinkgoT().Setenv("HOME", "")
 
-		_, err := config.Dir()
-		Expect(err).To(MatchError(ContainSubstring("cannot locate the config directory")))
+		Expect(config.Dir()).Error().To(MatchError(ContainSubstring(
+			"cannot locate the config directory",
+		)))
 	})
 })
 
@@ -56,15 +51,14 @@ var _ = Describe("TargetHome", func() {
 		home := GinkgoT().TempDir()
 		GinkgoT().Setenv("HOME", home)
 
-		dir, err := config.TargetHome()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(dir).To(Equal(home))
+		Expect(config.TargetHome()).To(Equal(home))
 	})
 
 	It("errors when HOME is unset or relative", func() {
 		GinkgoT().Setenv("HOME", "relative/dir")
 
-		_, err := config.TargetHome()
-		Expect(err).To(MatchError(ContainSubstring("cannot locate the target user's home")))
+		Expect(config.TargetHome()).Error().To(MatchError(ContainSubstring(
+			"cannot locate the target user's home",
+		)))
 	})
 })

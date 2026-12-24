@@ -3,6 +3,7 @@ package directive_test
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	. "github.com/onsi/gomega/success"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
@@ -10,6 +11,8 @@ import (
 
 // node parses a YAML document into its root node.
 func node(y string) *yaml.Node {
+	GinkgoHelper()
+
 	var doc yaml.Node
 
 	Expect(yaml.Unmarshal([]byte(y), &doc)).To(Succeed())
@@ -21,8 +24,7 @@ func node(y string) *yaml.Node {
 var _ = Describe("Parse", func() {
 	DescribeTable("envelope errors name group, index and problem",
 		func(y, expected string) {
-			_, err := directive.Parse("g", 2, node(y))
-			Expect(err).To(MatchError(And(
+			Expect(directive.Parse("g", 2, node(y))).Error().To(MatchError(And(
 				ContainSubstring("group 'g', directive #2:"),
 				ContainSubstring(expected),
 			)))
@@ -37,8 +39,7 @@ var _ = Describe("Parse", func() {
 	)
 
 	It("keeps the type and collects the remaining args", func() {
-		got, err := directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n"))
-		Expect(err).NotTo(HaveOccurred())
+		got := Successfully(directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n")))
 
 		Expect(got.Type).To(Equal("file"))
 		Expect(got.Args).To(HaveLen(2))
@@ -48,9 +49,8 @@ var _ = Describe("Parse", func() {
 	})
 
 	It("collects when raw, out of the args", func() {
-		got, err := directive.Parse("g", 0,
-			node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n"))
-		Expect(err).NotTo(HaveOccurred())
+		got := Successfully(directive.Parse("g", 0,
+			node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")))
 
 		Expect(got.When).NotTo(BeNil())
 		Expect(got.When.Kind).To(Equal(yaml.MappingNode))

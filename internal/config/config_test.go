@@ -14,6 +14,8 @@ import (
 
 // confdir builds a temp config dir with an empty keepakonf.yaml.
 func confdir() string {
+	GinkgoHelper()
+
 	dir := filepath.Join(GinkgoT().TempDir(), "keepakonf")
 	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
 	write(dir, "keepakonf.yaml", "")
@@ -22,6 +24,8 @@ func confdir() string {
 }
 
 func write(dir, name, content string) {
+	GinkgoHelper()
+
 	Expect(os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644)).To(Succeed())
 }
 
@@ -34,26 +38,38 @@ func load(dir string) (*config.Config, string, error) {
 	return cfg, warn.String(), err
 }
 
+// loadOK runs LoadFrom expecting success — the spec only sees what it
+// asserts on.
+func loadOK(dir string) (cfg *config.Config, warnings string) {
+	GinkgoHelper()
+
+	cfg, warnings, err := load(dir)
+	Expect(err).NotTo(HaveOccurred())
+
+	return cfg, warnings
+}
+
 var _ = Describe("LoadFrom", func() {
 	It("errors when the directory is missing", func() {
 		missing := filepath.Join(GinkgoT().TempDir(), "keepakonf")
 
-		_, _, err := load(missing)
-		Expect(err).To(MatchError(ContainSubstring("config directory not found")))
-		Expect(err.Error()).To(ContainSubstring("expected a directory holding keepakonf.yaml"))
+		Expect(load(missing)).Error().To(MatchError(And(
+			ContainSubstring("config directory not found"),
+			ContainSubstring("expected a directory holding keepakonf.yaml"),
+		)))
 	})
 
 	It("errors when keepakonf.yaml is missing", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), "keepakonf")
 		Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
 
-		_, _, err := load(dir)
-		Expect(err).To(MatchError(ContainSubstring("missing required tool settings file keepakonf.yaml")))
+		Expect(load(dir)).Error().To(MatchError(ContainSubstring(
+			"missing required tool settings file keepakonf.yaml",
+		)))
 	})
 
 	It("loads an empty config directory", func() {
-		cfg, warnings, err := load(confdir())
-		Expect(err).NotTo(HaveOccurred())
+		cfg, warnings := loadOK(confdir())
 		Expect(cfg.Groups).To(BeEmpty())
 		Expect(warnings).To(BeEmpty())
 	})
@@ -63,8 +79,7 @@ var _ = Describe("LoadFrom", func() {
 			dir := confdir()
 			write(dir, "keepakonf.yaml", content)
 
-			_, _, err := load(dir)
-			Expect(err).To(MatchError(ContainSubstring(expected)))
+			Expect(load(dir)).Error().To(MatchError(ContainSubstring(expected)))
 		},
 		Entry("a list instead of a map", "- x\n", "expected a YAML map of tool settings"),
 		Entry("a non-string key", "1: x\n", "non-string key in keepakonf.yaml"),
@@ -79,8 +94,9 @@ var _ = Describe("LoadFrom", func() {
 			dir := confdir()
 			write(dir, "keepakonf.yaml", "defaults: {"+name+": x}\n")
 
-			_, _, err := load(dir)
-			Expect(err).To(MatchError(ContainSubstring("'" + name + "' cannot be set as a default")))
+			Expect(load(dir)).Error().To(MatchError(ContainSubstring(
+				"'" + name + "' cannot be set as a default",
+			)))
 		},
 		Entry("type", "type"),
 		Entry("when", "when"),
@@ -94,8 +110,7 @@ var _ = Describe("LoadFrom", func() {
 		dir := confdir()
 		write(dir, "keepakonf.yaml", "future_key: 1\n")
 
-		_, warnings, err := load(dir)
-		Expect(err).NotTo(HaveOccurred())
+		_, warnings := loadOK(dir)
 		Expect(warnings).To(ContainSubstring("unknown key 'future_key'"))
 	})
 
@@ -103,8 +118,7 @@ var _ = Describe("LoadFrom", func() {
 		dir := confdir()
 		write(dir, "keepakonf.yaml", "remote: 5\n")
 
-		_, warnings, err := load(dir)
-		Expect(err).NotTo(HaveOccurred())
+		_, warnings := loadOK(dir)
 		Expect(warnings).To(ContainSubstring("'remote' should be a string"))
 	})
 
@@ -113,8 +127,7 @@ var _ = Describe("LoadFrom", func() {
 			dir := confdir()
 			write(dir, "keepakonf.yaml", remote)
 
-			_, warnings, err := load(dir)
-			Expect(err).NotTo(HaveOccurred())
+			_, warnings := loadOK(dir)
 			Expect(warnings).NotTo(ContainSubstring("remote"))
 		}
 	})
@@ -124,8 +137,7 @@ var _ = Describe("LoadFrom", func() {
 			dir := confdir()
 			write(dir, name, "[]\n")
 
-			_, _, err := load(dir)
-			Expect(err).To(MatchError(ContainSubstring(expected)))
+			Expect(load(dir)).Error().To(MatchError(ContainSubstring(expected)))
 		},
 		Entry(".yml extension", "base.yml", "rename 'base.yml'"),
 		Entry("non-YAML file", "notes.txt", "top level"),
@@ -139,8 +151,8 @@ var _ = Describe("LoadFrom", func() {
 		Expect(os.Mkdir(payload, 0o755)).To(Succeed())
 		write(payload, "payload.txt", "x\n")
 
-		_, _, err := load(dir)
-		Expect(err).NotTo(HaveOccurred())
+		_, warnings := loadOK(dir)
+		Expect(warnings).To(BeEmpty())
 	})
 
 	DescribeTable("group file shape errors",
@@ -148,8 +160,7 @@ var _ = Describe("LoadFrom", func() {
 			dir := confdir()
 			write(dir, "a.yaml", content)
 
-			_, _, err := load(dir)
-			Expect(err).To(MatchError(ContainSubstring(expected)))
+			Expect(load(dir)).Error().To(MatchError(ContainSubstring(expected)))
 		},
 		Entry("empty file", "", "expected a list of directives or a map"),
 		Entry("a scalar", "nope\n", "expected a list of directives or a map"),
@@ -165,14 +176,13 @@ var _ = Describe("LoadFrom", func() {
 		dir := confdir()
 		write(dir, "a.yaml", "- type: file\n  path: .x\n  content: hi\n")
 
-		cfg, _, err := load(dir)
-		Expect(err).NotTo(HaveOccurred())
+		cfg, _ := loadOK(dir)
 		Expect(cfg.Groups).To(HaveLen(1))
 
-		g := cfg.Groups[0]
-		Expect(g.Name).To(Equal("a"))
-		Expect(g.Directives).To(HaveLen(1))
-		Expect(g.Directives[0].Type).To(Equal("file"))
+		group := cfg.Groups[0]
+		Expect(group.Name).To(Equal("a"))
+		Expect(group.Directives).To(HaveLen(1))
+		Expect(group.Directives[0].Type).To(Equal("file"))
 	})
 
 	It("collects description, depends, when and defaults", func() {
@@ -181,8 +191,7 @@ var _ = Describe("LoadFrom", func() {
 		write(dir, "a.yaml",
 			"description: Desktop\nwhen: {hostname: h}\nuser: willow\ndirectives: []\n")
 
-		cfg, _, err := load(dir)
-		Expect(err).NotTo(HaveOccurred())
+		cfg, _ := loadOK(dir)
 		Expect(cfg.Groups).To(HaveLen(2))
 
 		a := cfg.Groups[0] // a runs first — b depends on it
@@ -201,13 +210,12 @@ var _ = Describe("LoadFrom", func() {
 			write(dir, "base.yaml", "[]\n")
 			write(dir, "a.yaml", content)
 
-			cfg, _, err := load(dir)
-			Expect(err).NotTo(HaveOccurred())
+			cfg, _ := loadOK(dir)
 			Expect(cfg.Groups).To(HaveLen(2))
 
-			for _, g := range cfg.Groups {
-				if g.Name == "a" {
-					Expect(g.Depends).To(Equal(expected))
+			for _, group := range cfg.Groups {
+				if group.Name == "a" {
+					Expect(group.Depends).To(Equal(expected))
 				}
 			}
 		},
@@ -223,12 +231,11 @@ var _ = Describe("LoadFrom", func() {
 		write(dir, "aaa.yaml", "depends: base\ndirectives: []\n")
 		write(dir, "base.yaml", "[]\n")
 
-		cfg, _, err := load(dir)
-		Expect(err).NotTo(HaveOccurred())
+		cfg, _ := loadOK(dir)
 
 		names := make([]string, 0, len(cfg.Groups))
-		for _, g := range cfg.Groups {
-			names = append(names, g.Name)
+		for _, group := range cfg.Groups {
+			names = append(names, group.Name)
 		}
 
 		Expect(names).To(Equal([]string{"base", "aaa", "desk"}))
@@ -238,8 +245,9 @@ var _ = Describe("LoadFrom", func() {
 		dir := confdir()
 		write(dir, "a.yaml", "depends: nope\ndirectives: []\n")
 
-		_, _, err := load(dir)
-		Expect(err).To(MatchError(ContainSubstring("group 'a': unknown dependency 'nope'")))
+		Expect(load(dir)).Error().To(MatchError(ContainSubstring(
+			"group 'a': unknown dependency 'nope'",
+		)))
 	})
 
 	It("rejects a dependency cycle, naming the groups", func() {
@@ -247,24 +255,23 @@ var _ = Describe("LoadFrom", func() {
 		write(dir, "a.yaml", "depends: b\n")
 		write(dir, "b.yaml", "depends: a\n")
 
-		_, _, err := load(dir)
-		Expect(err).To(MatchError(ContainSubstring("dependency cycle involving group(s): a, b")))
+		Expect(load(dir)).Error().To(MatchError(ContainSubstring(
+			"dependency cycle involving group(s): a, b",
+		)))
 	})
 
 	It("rejects a self-dependency as a cycle", func() {
 		dir := confdir()
 		write(dir, "a.yaml", "depends: a\n")
 
-		_, _, err := load(dir)
-		Expect(err).To(MatchError(ContainSubstring("cycle")))
+		Expect(load(dir)).Error().To(MatchError(ContainSubstring("cycle")))
 	})
 
 	It("names path, group and index in directive errors", func() {
 		dir := confdir()
 		write(dir, "base.yaml", "- type: file\n  path: .x\n- type: bogus\n")
 
-		_, _, err := load(dir)
-		Expect(err).To(MatchError(And(
+		Expect(load(dir)).Error().To(MatchError(And(
 			ContainSubstring("base.yaml"),
 			ContainSubstring("group 'base'"),
 			ContainSubstring("directive #1"),

@@ -5,6 +5,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	. "github.com/onsi/gomega/success"
 )
 
 // execute runs a fresh command tree — cobra accumulates flag state, so
@@ -23,14 +24,11 @@ func execute(args ...string) (string, error) {
 
 var _ = Describe("the command tree", func() {
 	It("prints the version as `keepakonf <version>`", func() {
-		stdout, err := execute("--version")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(stdout).To(MatchRegexp(`^keepakonf \S+\n$`))
+		Expect(execute("--version")).To(MatchRegexp(`^keepakonf \S+\n$`))
 	})
 
 	It("lists the full surface in --help", func() {
-		stdout, err := execute("--help")
-		Expect(err).NotTo(HaveOccurred())
+		stdout := Successfully(execute("--help"))
 
 		for _, expected := range []string{"init", "sync", "context", "--apply", "--no-apply", "--group"} {
 			Expect(stdout).To(ContainSubstring(expected), "missing "+expected)
@@ -40,8 +38,7 @@ var _ = Describe("the command tree", func() {
 	})
 
 	It("prints the determined context vars on `context`", func() {
-		stdout, err := execute("context")
-		Expect(err).NotTo(HaveOccurred())
+		stdout := Successfully(execute("context"))
 
 		for _, field := range []string{"hostname:", "os:", "arch:", "confdir:"} {
 			Expect(stdout).To(ContainSubstring(field), "missing "+field)
@@ -51,15 +48,12 @@ var _ = Describe("the command tree", func() {
 	})
 
 	It("hides the default completion subcommand", func() {
-		stdout, err := execute("--help")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(stdout).NotTo(ContainSubstring("completion"))
+		Expect(execute("--help")).NotTo(ContainSubstring("completion"))
 	})
 
 	DescribeTable("rejects conflicting flags",
 		func(args ...string) {
-			_, err := execute(args...)
-			Expect(err).To(HaveOccurred())
+			Expect(execute(args...)).Error().To(HaveOccurred())
 		},
 		Entry("apply vs no-apply", "-a", "-n"),
 		Entry("verbose vs quiet", "-v", "-q"),
@@ -68,8 +62,7 @@ var _ = Describe("the command tree", func() {
 
 	DescribeTable("rejects run flags combined with a subcommand",
 		func(args ...string) {
-			_, err := execute(args...)
-			Expect(err).To(HaveOccurred())
+			Expect(execute(args...)).Error().To(HaveOccurred())
 		},
 		Entry("-a init", "-a", "init"),
 		Entry("-n context", "-n", "context"),
@@ -78,7 +71,6 @@ var _ = Describe("the command tree", func() {
 	)
 
 	It("rejects positional args on the bare run", func() {
-		_, err := execute("desktop")
-		Expect(err).To(HaveOccurred())
+		Expect(execute("desktop")).Error().To(HaveOccurred())
 	})
 })
