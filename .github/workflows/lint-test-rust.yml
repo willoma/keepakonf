@@ -1,9 +1,17 @@
-name: CI
+# CI for the frozen Rust reference implementation under rust/. Delete
+# this file when the Go port ships and rust/ is removed (cutover).
+name: Lint & test (Rust)
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'rust/**'
+      - '.github/workflows/lint-test-rust.yml'
   pull_request:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/lint-test-rust.yml'
 
 jobs:
   test:

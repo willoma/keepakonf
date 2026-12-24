@@ -1,0 +1,134 @@
+version: "2"
+run:
+  tests: true
+  timeout: 10m
+
+linters:
+  default: all
+  disable:
+    - arangolint # we do not use arangodb
+    - clickhouselint # we do not use clickhouse
+    - cyclop # we prefer gocognit
+    - depguard # we do not have a list of allowed or forbidden dependencies
+    - exhaustruct # deprecated, but still in "all" linters
+    - exhaustruct_v5 # we often create structures without exhaustive fields
+    - gocyclo # we prefer gocognit
+    - gomodguard # deprecated, but still in "all" linters
+    - gomodguard_v2 # we do not have a list of allowed or forbidden dependencies
+    - mnd # magic numbers are fine here
+    - noinlineerr # we use inline error handling
+    - nonamedreturns # conflicts with unnamedResult
+    - paralleltest # ginkgo bootstrap funcs don't t.Parallel
+    - promlinter # we do not use prometheus
+    - protogetter # we do not use protobuf
+    - rowserrcheck # we do not use SQL
+    - spancheck # we do not use opentelemetry
+    - sqlclosecheck # we do not use SQL
+    - testifylint # we do not use testify
+    - tparallel # ginkgo bootstrap funcs don't t.Parallel
+    - unqueryvet # we do not use SQL
+    - wsl # deprecated, but still in "all" linters
+    - zerologlint # we do not use zerolog
+
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      exclude-functions:
+        - (*os.File).Close
+      verbose: true
+    funlen:
+      lines: 100
+      statements: 50
+    gocognit:
+      min-complexity: 10
+    goconst:
+      min-occurrences: 5
+    gocritic:
+      enable-all: true
+      disabled-checks:
+        - ruleguard # no extra rule DSL layer
+        - whyNoLint # nolintlint covers it
+    godox:
+      keywords:
+        - TODO
+        - BUG
+        - FIXME
+        - "@TODO"
+    gosec:
+      excludes:
+        - G104 # errcheck covers it
+    ireturn:
+      allow:
+        - error
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    tagliatelle:
+      case:
+        rules:
+          json: snake
+          yaml: snake
+    unused:
+      exported-fields-are-used: false
+      local-variables-are-used: false
+    varnamelen:
+      min-name-length: 3
+      ignore-decls:
+        - f *os.File
+        - i int
+        - r io.Reader
+        - w io.Writer
+    wrapcheck:
+      extra-ignore-sigs:
+        - (context.Context).Err()
+    wsl_v5:
+      allow-whole-block: true
+      default: all
+      disable:
+        - assign-exclusive
+
+  exclusions:
+    generated: strict
+    warn-unused: true
+    rules:
+      # subprocess helpers, shared table strings, and scaffolding ahead
+      # of the specs that exercise them are normal in spec files
+      - path: _test\.go$
+        linters:
+          - gosec
+          - noctx
+          - goconst
+          - dupl
+          - unused
+      # ginkgo/gomega specs are built on dot imports
+      - path: _test\.go$
+        linters:
+          - revive
+        text: "dot-imports"
+
+formatters:
+  enable:
+    - gci
+    - gofumpt
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
+
+output:
+  formats:
+    text:
+      colors: true
