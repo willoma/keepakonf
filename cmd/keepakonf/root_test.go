@@ -43,7 +43,10 @@ var _ = Describe("the command tree", func() {
 		stdout, err := execute("context")
 		Expect(err).NotTo(HaveOccurred())
 
-		for _, field := range []string{"hostname:", "distrib:", "family:", "codename:", "confdir:"} {
+		for _, field := range []string{
+			"hostname:", "os:", "arch:", "distrib:",
+			"family:", "version:", "codename:", "confdir:",
+		} {
 			Expect(stdout).To(ContainSubstring(field), "missing "+field)
 		}
 	})

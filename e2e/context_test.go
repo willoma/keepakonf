@@ -13,7 +13,10 @@ var _ = Describe("context", func() {
 		session := keepakonfIn(GinkgoT().TempDir(), "context")
 		Expect(session.ExitCode()).To(Equal(0))
 
-		for _, field := range []string{"hostname:", "distrib:", "family:", "codename:", "confdir:"} {
+		for _, field := range []string{
+			"hostname:", "os:", "arch:", "distrib:",
+			"family:", "version:", "codename:", "confdir:",
+		} {
 			Expect(session.Out.Contents()).To(ContainSubstring(field), "missing "+field)
 		}
 	})

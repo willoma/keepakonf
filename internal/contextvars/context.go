@@ -6,6 +6,7 @@ package contextvars
 
 import (
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/willoma/keepakonf/internal/config"
@@ -23,13 +24,21 @@ const (
 // conditions may test.
 type Context struct {
 	Hostname string
-	// Distrib is the distribution name (os-release ID, e.g. arch,
-	// debian) — the exact-match var.
+	// Os is the operating system — linux, macos, windows, or the GOOS
+	// name of anything else.
+	Os string
+	// Arch is the CPU architecture — the GOARCH name (amd64, arm64…).
+	Arch string
+	// Distrib is the distribution name — the os-release ID on Linux
+	// (arch, debian…) — the exact-match var.
 	Distrib string
 	// Family is the family (or families) this distro belongs to —
 	// os-release ID_LIKE, falling back to ID itself when absent.
 	// `family: x` means "this distro or anything based on x".
-	Family   string
+	Family string
+	// Version is the distribution release — os-release VERSION_ID
+	// (26.04…); unknown on rolling distributions.
+	Version  string
 	Codename string
 	Confdir  string
 }
@@ -39,10 +48,16 @@ func (c *Context) Var(name string) (string, bool) {
 	switch name {
 	case "hostname":
 		return c.Hostname, true
+	case "os":
+		return c.Os, true
+	case "arch":
+		return c.Arch, true
 	case "distrib":
 		return c.Distrib, true
 	case "family":
 		return c.Family, true
+	case "version":
+		return c.Version, true
 	case "codename":
 		return c.Codename, true
 	case "confdir":
@@ -65,11 +80,24 @@ func GatherFrom(hostnamePath string, osReleasePaths ...string) Context {
 
 	return Context{
 		Hostname: hostname(hostnamePath),
-		Family:   family(osReleasePaths, distrib),
+		Os:       osName(),
+		Arch:     runtime.GOARCH,
 		Distrib:  distrib,
+		Family:   family(osReleasePaths, distrib),
+		Version:  osReleaseValue(osReleasePaths, "VERSION_ID"),
 		Codename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
 		Confdir:  confdir(),
 	}
+}
+
+// osName reports the platform as users name it — GOOS verbatim, except
+// darwin which is called macos.
+func osName() string {
+	if runtime.GOOS == "darwin" {
+		return "macos"
+	}
+
+	return runtime.GOOS
 }
 
 // family is ID_LIKE, or ID itself when the distro heads its own family.

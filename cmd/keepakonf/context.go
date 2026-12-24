@@ -13,8 +13,9 @@ func newContextCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := contextvars.Gather()
-			cmd.Printf("hostname: %s\ndistrib: %s\nfamily: %s\ncodename: %s\nconfdir: %s\n",
-				ctx.Hostname, ctx.Distrib, ctx.Family, ctx.Codename, ctx.Confdir)
+			cmd.Printf("hostname: %s\nos: %s\narch: %s\ndistrib: %s\nfamily: %s\nversion: %s\ncodename: %s\nconfdir: %s\n",
+				ctx.Hostname, ctx.Os, ctx.Arch, ctx.Distrib, ctx.Family,
+				ctx.Version, ctx.Codename, ctx.Confdir)
 
 			return nil
 		},

@@ -3,6 +3,7 @@ package contextvars_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -25,11 +26,12 @@ var _ = Describe("GatherFrom", func() {
 	})
 
 	It("reads os-release keys, stripping quotes", func() {
-		osRelease := write("os-release", "NAME=\"Arch Linux\"\nID=arch\nVERSION_CODENAME=\"rolling\"\n")
+		osRelease := write("os-release", "NAME=\"Arch Linux\"\nID=arch\nVERSION_ID=2025.11\nVERSION_CODENAME=\"rolling\"\n")
 
 		ctx := contextvars.GatherFrom("missing", osRelease)
 
 		Expect(ctx.Distrib).To(Equal("arch"))
+		Expect(ctx.Version).To(Equal("2025.11"))
 		Expect(ctx.Codename).To(Equal("rolling"))
 	})
 
@@ -74,12 +76,21 @@ var _ = Describe("GatherFrom", func() {
 		Expect(ctx.Hostname).To(Equal("desk"))
 	})
 
+	It("reports the platform and architecture from the runtime", func() {
+		ctx := contextvars.GatherFrom("missing", "also-missing")
+
+		Expect(ctx.Arch).To(Equal(runtime.GOARCH))
+		Expect(ctx.Os).NotTo(BeEmpty())
+		Expect(ctx.Os).NotTo(Equal("unknown"))
+	})
+
 	It("degrades undeterminable values to unknown", func() {
 		ctx := contextvars.GatherFrom("missing", "also-missing")
 
 		Expect(ctx.Hostname).To(Equal("unknown"))
 		Expect(ctx.Distrib).To(Equal("unknown"))
 		Expect(ctx.Family).To(Equal("unknown"))
+		Expect(ctx.Version).To(Equal("unknown"))
 		Expect(ctx.Codename).To(Equal("unknown"))
 	})
 })
@@ -87,11 +98,13 @@ var _ = Describe("GatherFrom", func() {
 var _ = Describe("Var", func() {
 	It("returns each field by name", func() {
 		ctx := contextvars.Context{
-			Hostname: "h", Distrib: "d", Family: "f", Codename: "c", Confdir: "cfg",
+			Hostname: "h", Os: "o", Arch: "a", Distrib: "d", Family: "f",
+			Version: "v", Codename: "c", Confdir: "cfg",
 		}
 
 		for name, expected := range map[string]string{
-			"hostname": "h", "distrib": "d", "family": "f", "codename": "c", "confdir": "cfg",
+			"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
+			"family": "f", "version": "v", "codename": "c", "confdir": "cfg",
 		} {
 			value, ok := ctx.Var(name)
 			Expect(ok).To(BeTrue(), name)
@@ -111,7 +124,9 @@ var _ = Describe("Gather", func() {
 	It("returns a value for every var on a real system", func() {
 		ctx := contextvars.Gather()
 
-		for _, name := range []string{"hostname", "distrib", "family", "codename", "confdir"} {
+		for _, name := range []string{
+			"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+		} {
 			_, ok := ctx.Var(name)
 			Expect(ok).To(BeTrue(), name)
 		}
