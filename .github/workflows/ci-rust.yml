@@ -1,6 +1,6 @@
 # CI for the frozen Rust reference implementation under rust/. Delete
 # this file when the Go port ships and rust/ is removed (cutover).
-name: CI Rust
+name: Lint & test (Rust)
 
 on:
   push:
