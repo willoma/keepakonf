@@ -3,29 +3,56 @@ GO=go
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X github.com/willoma/keepakonf/internal/version.Version=$(VERSION)"
 
-.PHONY: build test lint lint-fix fmt clean
+.PHONY: build test lint lint-fix fmt clean help
+
+# Delete targets on error to avoid stale files.
+.DELETE_ON_ERROR:
 
 ## build: Build the binary into bin/
-build:
-	$(GO) build $(LDFLAGS) -o bin/$(BINARY_NAME) ./cmd/keepakonf
+build: bin/$(BINARY_NAME)
+
+# Rebuild only when a source dependency actually changed: prerequisites
+# are the real transitive sources of cmd/keepakonf (in-tree dirs only),
+# plus go.mod/go.sum so dep bumps relink. Evaluated only for build
+# goals, so `make lint`/`make test` don't pay the `go list` parse cost.
+ifneq ($(filter build bin/$(BINARY_NAME),$(or $(MAKECMDGOALS),build)),)
+GO_SOURCES := $(addsuffix /*.go,$(filter $(CURDIR)%,$(shell $(GO) list -deps -f '{{.Dir}}' ./cmd/keepakonf)))
+endif
+
+bin/$(BINARY_NAME): $(GO_SOURCES) go.mod go.sum
+	@mkdir -p $(dir $@)
+	$(GO) build $(LDFLAGS) -o $@ ./cmd/keepakonf
 
 ## test: Run all suites
 test:
 	$(GO) run github.com/onsi/ginkgo/v2/ginkgo \
-		-r --randomize-all --randomize-suites \
+		-r -p --randomize-all --randomize-suites --trace \
 		--fail-on-pending --fail-on-empty --keep-going --race
 
-## lint: Run golangci-lint
+## lint: Run golangci-lint and check for TODO/FIXME/BUG in non-Go files
 lint:
+	@command -v golangci-lint > /dev/null || \
+		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
 	golangci-lint run ./...
+	@echo ""
+	@echo "     #############################"
+	@echo "     # Checking for TODO/FIXME/BUG"
+	@echo ""
+	@matches=$$(git grep -nE '(TODO|FIXME|BUG)' -- . \
+		':!*.go' ':!rust/' ':!Makefile' ':!.golangci.yml' || true); \
+	if [ -n "$$matches" ]; then echo "$$matches"; exit 1; else echo "No TODO/FIXME/BUG found"; fi
 
 ## lint-fix: Run golangci-lint with auto-fix
 lint-fix:
+	@command -v golangci-lint > /dev/null || \
+		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
 	golangci-lint run --fix ./...
 
-## fmt: Format all Go code
+## fmt: Format all Go code per .golangci.yml (gofumpt + gci)
 fmt:
-	gofmt -l -w .
+	@command -v golangci-lint > /dev/null || \
+		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
+	golangci-lint fmt
 
 ## clean: Remove build artifacts
 clean:
