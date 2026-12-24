@@ -34,10 +34,7 @@ lint:
 	@command -v golangci-lint > /dev/null || \
 		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
 	golangci-lint run ./...
-	@echo ""
-	@echo "     #############################"
-	@echo "     # Checking for TODO/FIXME/BUG"
-	@echo ""
+	@echo "Checking for TODO/FIXME/BUG ..."
 	@matches=$$(git grep -nE '(TODO|FIXME|BUG)' -- . \
 		':!*.go' ':!rust/' ':!Makefile' ':!.golangci.yml' || true); \
 	if [ -n "$$matches" ]; then echo "$$matches"; exit 1; else echo "No TODO/FIXME/BUG found"; fi
