@@ -6,6 +6,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/gexec"
 )
 
 // Mirrors the config-loading slice of rust/tests/config.rs, driven
@@ -15,18 +16,20 @@ import (
 // covered by unit specs — nothing prints groups yet.
 var _ = Describe("config loading", func() {
 	It("errors when the config directory is missing", func() {
-		session := keepakonfIn(GinkgoT().TempDir())
-		Expect(session.ExitCode()).To(Equal(2))
-		Expect(session.Err.Contents()).To(ContainSubstring("config directory not found"))
+		Expect(keepakonfIn(GinkgoT().TempDir())).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", ContainSubstring("config directory not found")),
+		))
 	})
 
 	It("errors when keepakonf.yaml is missing", func() {
 		xdg := GinkgoT().TempDir()
 		Expect(os.MkdirAll(filepath.Join(xdg, "keepakonf"), 0o755)).To(Succeed())
 
-		session := keepakonfIn(xdg)
-		Expect(session.ExitCode()).To(Equal(2))
-		Expect(session.Err.Contents()).To(ContainSubstring("keepakonf.yaml"))
+		Expect(keepakonfIn(xdg)).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", ContainSubstring("keepakonf.yaml")),
+		))
 	})
 
 	DescribeTable("errors on file-shape violations with exit 2",
@@ -34,9 +37,10 @@ var _ = Describe("config loading", func() {
 			dir := confdir(GinkgoT().TempDir())
 			write(dir, name, content)
 
-			session := keepakonfIn(filepath.Dir(dir))
-			Expect(session.ExitCode()).To(Equal(2))
-			Expect(session.Err.Contents()).To(ContainSubstring(expected))
+			Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+				gexec.Exit(2),
+				HaveField("Err.Contents()", ContainSubstring(expected)),
+			))
 		},
 		Entry(".yml extension", "base.yml", "[]\n", "rename"),
 		Entry("non-YAML top-level file", "notes.txt", "hi\n", "top level"),
@@ -60,18 +64,20 @@ var _ = Describe("config loading", func() {
 		Expect(os.Mkdir(payload, 0o755)).To(Succeed())
 		write(payload, "payload.txt", "x\n")
 
-		session := keepakonfIn(filepath.Dir(dir))
-		Expect(session.ExitCode()).To(Equal(2))
-		Expect(session.Err.Contents()).To(ContainSubstring("not implemented"))
+		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", ContainSubstring("not implemented")),
+		))
 	})
 
 	It("rejects an unknown dependency", func() {
 		dir := confdir(GinkgoT().TempDir())
 		write(dir, "a.yaml", "depends: nope\ndirectives: []\n")
 
-		session := keepakonfIn(filepath.Dir(dir))
-		Expect(session.ExitCode()).To(Equal(2))
-		Expect(session.Err.Contents()).To(ContainSubstring("unknown dependency 'nope'"))
+		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", ContainSubstring("unknown dependency 'nope'")),
+		))
 	})
 
 	It("rejects a dependency cycle", func() {
@@ -79,9 +85,10 @@ var _ = Describe("config loading", func() {
 		write(dir, "a.yaml", "depends: b\n")
 		write(dir, "b.yaml", "depends: a\n")
 
-		session := keepakonfIn(filepath.Dir(dir))
-		Expect(session.ExitCode()).To(Equal(2))
-		Expect(session.Err.Contents()).To(ContainSubstring("cycle"))
+		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", ContainSubstring("cycle")),
+		))
 	})
 
 	It("names path, group and index in directive errors", func() {
@@ -89,12 +96,13 @@ var _ = Describe("config loading", func() {
 		write(dir, "base.yaml",
 			"- type: file\n  path: .x\n  content: hi\n- type: bogus\n")
 
-		session := keepakonfIn(filepath.Dir(dir))
-		Expect(session.ExitCode()).To(Equal(2))
-		Expect(session.Err.Contents()).To(And(
-			ContainSubstring("base.yaml"),
-			ContainSubstring("group 'base'"),
-			ContainSubstring("directive #1"),
+		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", And(
+				ContainSubstring("base.yaml"),
+				ContainSubstring("group 'base'"),
+				ContainSubstring("directive #1"),
+			)),
 		))
 	})
 
@@ -103,9 +111,10 @@ var _ = Describe("config loading", func() {
 			dir := confdir(GinkgoT().TempDir())
 			write(dir, "keepakonf.yaml", content)
 
-			session := keepakonfIn(filepath.Dir(dir))
-			Expect(session.ExitCode()).To(Equal(2))
-			Expect(session.Err.Contents()).To(ContainSubstring(expected))
+			Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+				gexec.Exit(2),
+				HaveField("Err.Contents()", ContainSubstring(expected)),
+			))
 		},
 		Entry("non-map keepakonf.yaml", "- x\n", "expected a YAML map"),
 		Entry("non-map defaults", "defaults: nope\n", "'defaults:' must be a map"),
@@ -118,12 +127,14 @@ var _ = Describe("config loading", func() {
 			dir := confdir(GinkgoT().TempDir())
 			write(dir, "keepakonf.yaml", content)
 
-			session := keepakonfIn(filepath.Dir(dir))
-			Expect(session.Err.Contents()).To(And(
-				ContainSubstring("keepakonf: warning:"),
-				ContainSubstring(expected),
-				// Load succeeded — the run then hit the engine stub.
-				ContainSubstring("not implemented"),
+			Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+				gexec.Exit(2),
+				HaveField("Err.Contents()", And(
+					ContainSubstring("keepakonf: warning:"),
+					ContainSubstring(expected),
+					// Load succeeded — the run then hit the engine stub.
+					ContainSubstring("not implemented"),
+				)),
 			))
 		},
 		Entry("unknown key", "future_key: 1\n", "unknown key 'future_key'"),
