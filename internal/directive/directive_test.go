@@ -41,20 +41,21 @@ var _ = Describe("Parse", func() {
 	It("keeps the type and collects the remaining args", func() {
 		got := Successfully(directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n")))
 
-		Expect(got.Type).To(Equal("file"))
-		Expect(got.Args).To(HaveLen(2))
-		Expect(got.Args).To(HaveKey("path"))
-		Expect(got.Args).To(HaveKey("content"))
-		Expect(got.When).To(BeNil())
+		Expect(got).To(And(
+			HaveField("Type", Equal("file")),
+			HaveField("When", BeNil()),
+			HaveField("Args", And(HaveLen(2), HaveKey("path"), HaveKey("content"))),
+		))
 	})
 
 	It("collects when raw, out of the args", func() {
 		got := Successfully(directive.Parse("g", 0,
 			node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")))
 
-		Expect(got.When).NotTo(BeNil())
-		Expect(got.When.Kind).To(Equal(yaml.MappingNode))
-		Expect(got.Args).NotTo(HaveKey("when"))
-		Expect(got.Args).NotTo(HaveKey("type"))
+		Expect(got).To(And(
+			HaveField("When", Not(BeNil())),
+			HaveField("When.Kind", Equal(yaml.MappingNode)),
+			HaveField("Args", And(Not(HaveKey("when")), Not(HaveKey("type")))),
+		))
 	})
 })

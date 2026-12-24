@@ -177,12 +177,12 @@ var _ = Describe("LoadFrom", func() {
 		write(dir, "a.yaml", "- type: file\n  path: .x\n  content: hi\n")
 
 		cfg, _ := loadOK(dir)
-		Expect(cfg.Groups).To(HaveLen(1))
-
-		group := cfg.Groups[0]
-		Expect(group.Name).To(Equal("a"))
-		Expect(group.Directives).To(HaveLen(1))
-		Expect(group.Directives[0].Type).To(Equal("file"))
+		Expect(cfg.Groups).To(HaveExactElements(
+			And(
+				HaveField("Name", Equal("a")),
+				HaveField("Directives", ContainElement(HaveField("Type", Equal("file")))),
+			),
+		))
 	})
 
 	It("collects description, depends, when and defaults", func() {
@@ -192,16 +192,19 @@ var _ = Describe("LoadFrom", func() {
 			"description: Desktop\nwhen: {hostname: h}\nuser: willow\ndirectives: []\n")
 
 		cfg, _ := loadOK(dir)
-		Expect(cfg.Groups).To(HaveLen(2))
-
-		a := cfg.Groups[0] // a runs first — b depends on it
-		Expect(a.Name).To(Equal("a"))
-		Expect(a.Description).To(Equal("Desktop"))
-		Expect(a.When).NotTo(BeNil())
-		Expect(a.Directives).To(BeEmpty())
-
-		Expect(cfg.Groups[1].Name).To(Equal("b"))
-		Expect(cfg.Groups[1].Depends).To(Equal([]string{"a"}))
+		// a runs first — b depends on it
+		Expect(cfg.Groups).To(HaveExactElements(
+			And(
+				HaveField("Name", Equal("a")),
+				HaveField("Description", Equal("Desktop")),
+				HaveField("When", Not(BeNil())),
+				HaveField("Directives", BeEmpty()),
+			),
+			And(
+				HaveField("Name", Equal("b")),
+				HaveField("Depends", Equal([]string{"a"})),
+			),
+		))
 	})
 
 	DescribeTable("depends accepts the YAML shapes",
@@ -211,13 +214,13 @@ var _ = Describe("LoadFrom", func() {
 			write(dir, "a.yaml", content)
 
 			cfg, _ := loadOK(dir)
-			Expect(cfg.Groups).To(HaveLen(2))
-
-			for _, group := range cfg.Groups {
-				if group.Name == "a" {
-					Expect(group.Depends).To(Equal(expected))
-				}
-			}
+			Expect(cfg.Groups).To(And(
+				HaveLen(2),
+				ContainElement(And(
+					HaveField("Name", Equal("a")),
+					HaveField("Depends", Equal(expected)),
+				)),
+			))
 		},
 		Entry("a single string", "depends: base\n", []string{"base"}),
 		Entry("a list", "depends: [base]\n", []string{"base"}),
@@ -232,13 +235,11 @@ var _ = Describe("LoadFrom", func() {
 		write(dir, "base.yaml", "[]\n")
 
 		cfg, _ := loadOK(dir)
-
-		names := make([]string, 0, len(cfg.Groups))
-		for _, group := range cfg.Groups {
-			names = append(names, group.Name)
-		}
-
-		Expect(names).To(Equal([]string{"base", "aaa", "desk"}))
+		Expect(cfg.Groups).To(HaveExactElements(
+			HaveField("Name", Equal("base")),
+			HaveField("Name", Equal("aaa")),
+			HaveField("Name", Equal("desk")),
+		))
 	})
 
 	It("rejects an unknown dependency, naming the group", func() {

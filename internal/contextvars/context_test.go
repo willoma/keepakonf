@@ -30,9 +30,11 @@ var _ = Describe("GatherFrom", func() {
 
 		ctx := contextvars.GatherFrom("missing", osRelease)
 
-		Expect(ctx.Distrib).To(Equal("arch"))
-		Expect(ctx.Version).To(Equal("2025.11"))
-		Expect(ctx.Codename).To(Equal("rolling"))
+		Expect(&ctx).To(And(
+			HaveField("Distrib", Equal("arch")),
+			HaveField("Version", Equal("2025.11")),
+			HaveField("Codename", Equal("rolling")),
+		))
 	})
 
 	It("falls back to the next os-release file when the first lacks the key", func() {
@@ -79,8 +81,10 @@ var _ = Describe("GatherFrom", func() {
 	It("reports the platform and architecture from the runtime", func() {
 		ctx := contextvars.GatherFrom("missing", "also-missing")
 
-		Expect(ctx.Arch).To(Equal(runtime.GOARCH))
-		Expect(ctx.Os).NotTo(BeEmpty())
+		Expect(&ctx).To(And(
+			HaveField("Arch", Equal(runtime.GOARCH)),
+			HaveField("Os", Not(BeEmpty())),
+		))
 	})
 
 	It("degrades undeterminable values to the empty string", func() {
