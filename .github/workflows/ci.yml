@@ -22,3 +22,22 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -- -D warnings
       - run: cargo test
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+      - name: Build the ginkgo CLI from go.mod
+        run: go build -o bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo
+      - name: Test
+        run: |
+          bin/ginkgo \
+            -r --randomize-all --randomize-suites \
+            --fail-on-pending --fail-on-empty --keep-going --race

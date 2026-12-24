@@ -1,0 +1,81 @@
+version: "2"
+run:
+  tests: true
+
+linters:
+  enable:
+    # correctness
+    - govet
+    - staticcheck
+    - unused
+    - errcheck
+    - errorlint
+    - nilerr
+    - forcetypeassert
+    - copyloopvar
+    - durationcheck
+    - reassign
+    # style
+    - gocritic
+    - revive
+    - whitespace
+    - godot
+    - misspell
+    - dupword
+    - predeclared
+    - errname
+    - asciicheck
+    # complexity
+    - gocyclo
+    - nestif
+    - funlen
+    - dupl
+    # performance
+    - perfsprint
+    - unconvert
+    - ineffassign
+    - goconst
+    # security & resources
+    - gosec
+    - bidichk
+    - bodyclose
+    - noctx
+    - containedctx
+    - fatcontext
+    # modernization & meta
+    - modernize
+    - exptostd
+    - intrange
+    - usestdlibvars
+    - exhaustive
+    - nolintlint
+
+  exclusions:
+    paths:
+      - rust/
+    rules:
+      # subprocess helpers, shared table strings, and scaffolding ahead
+      # of the specs that exercise them are normal in spec files
+      - path: _test\.go$
+        linters:
+          - gosec
+          - noctx
+          - goconst
+          - dupl
+          - unused
+      # ginkgo/gomega specs are built on dot imports
+      - path: _test\.go$
+        linters:
+          - revive
+        text: "dot-imports"
+
+  settings:
+    dupl:
+      threshold: 100
+    errcheck:
+      check-type-assertions: true
+    funlen:
+      lines: 120
+      statements: 80
+    goconst:
+      min-len: 3

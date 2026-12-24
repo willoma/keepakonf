@@ -1,4 +1,8 @@
 .devin/config.local.json
 /rust/target
 /book/
-.agents/skills
+bin/
+*.test
+coverage.out
+coverage.html
+go.work.sum
