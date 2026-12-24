@@ -16,7 +16,9 @@ import (
 func keepakonf(args ...string) *gexec.Session {
 	session, err := gexec.Start(exec.Command(binPath, args...), GinkgoWriter, GinkgoWriter)
 	Expect(err).NotTo(HaveOccurred())
+
 	Eventually(session).Should(gexec.Exit())
+
 	return session
 }
 
@@ -25,13 +27,16 @@ func keepakonf(args ...string) *gexec.Session {
 // suite's keepakonf_in.
 func keepakonfIn(xdg string, args ...string) *gexec.Session {
 	cmd := exec.Command(binPath, args...)
+
 	cmd.Env = append(os.Environ(),
 		"XDG_CONFIG_HOME="+xdg,
 		"HOME="+xdg,
 	)
 	session, err := gexec.Start(cmd, GinkgoWriter, GinkgoWriter)
 	Expect(err).NotTo(HaveOccurred())
+
 	Eventually(session).Should(gexec.Exit())
+
 	return session
 }
 
@@ -40,7 +45,9 @@ func keepakonfIn(xdg string, args ...string) *gexec.Session {
 func confdir(xdg string) string {
 	dir := filepath.Join(xdg, "keepakonf")
 	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
+
 	write(dir, "keepakonf.yaml", "")
+
 	return dir
 }
 
@@ -70,6 +77,8 @@ func sudoOnlyDir() string {
 	log := filepath.Join(dir, "argv.log")
 	sudo := filepath.Join(dir, "sudo")
 	Expect(os.WriteFile(sudo, []byte(fmt.Sprintf(fakeSudoScript, log)), 0o600)).To(Succeed())
+
 	Expect(os.Chmod(sudo, 0o755)).To(Succeed())
+
 	return dir
 }

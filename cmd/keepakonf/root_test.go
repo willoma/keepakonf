@@ -9,41 +9,45 @@ import (
 
 // execute runs a fresh command tree — cobra accumulates flag state, so
 // every spec gets its own.
-func execute(args ...string) (stdout, stderr string, err error) {
+func execute(args ...string) (string, error) {
 	root := newRootCommand()
 	out, errBuf := &bytes.Buffer{}, &bytes.Buffer{}
 	root.SetOut(out)
 	root.SetErr(errBuf)
 	root.SetArgs(args)
-	runErr := root.Execute()
-	return out.String(), errBuf.String(), runErr
+
+	err := root.Execute()
+
+	return out.String(), err
 }
 
 var _ = Describe("the command tree", func() {
 	It("prints the version as `keepakonf <version>`", func() {
-		stdout, _, err := execute("--version")
+		stdout, err := execute("--version")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(stdout).To(MatchRegexp(`^keepakonf \S+\n$`))
 	})
 
 	It("lists the full surface in --help", func() {
-		stdout, _, err := execute("--help")
+		stdout, err := execute("--help")
 		Expect(err).NotTo(HaveOccurred())
+
 		for _, expected := range []string{"init", "sync", "context", "--apply", "--no-apply", "--group"} {
 			Expect(stdout).To(ContainSubstring(expected), "missing "+expected)
 		}
+
 		Expect(stdout).NotTo(ContainSubstring("--system-helper"), "helper arg must stay hidden")
 	})
 
 	It("hides the default completion subcommand", func() {
-		stdout, _, err := execute("--help")
+		stdout, err := execute("--help")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(stdout).NotTo(ContainSubstring("completion"))
 	})
 
 	DescribeTable("rejects conflicting flags",
 		func(args ...string) {
-			_, _, err := execute(args...)
+			_, err := execute(args...)
 			Expect(err).To(HaveOccurred())
 		},
 		Entry("apply vs no-apply", "-a", "-n"),
@@ -53,7 +57,7 @@ var _ = Describe("the command tree", func() {
 
 	DescribeTable("rejects run flags combined with a subcommand",
 		func(args ...string) {
-			_, _, err := execute(args...)
+			_, err := execute(args...)
 			Expect(err).To(HaveOccurred())
 		},
 		Entry("-a init", "-a", "init"),
@@ -63,7 +67,7 @@ var _ = Describe("the command tree", func() {
 	)
 
 	It("rejects positional args on the bare run", func() {
-		_, _, err := execute("desktop")
+		_, err := execute("desktop")
 		Expect(err).To(HaveOccurred())
 	})
 })

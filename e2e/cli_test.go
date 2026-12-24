@@ -9,12 +9,14 @@ var _ = Describe("the CLI surface", func() {
 	It("prints `keepakonf <version>`", func() {
 		session := keepakonf("--version")
 		Expect(session.ExitCode()).To(Equal(0))
+
 		Expect(session.Out.Contents()).To(MatchRegexp(`^keepakonf \S+\n$`))
 	})
 
 	It("lists the surface in --help", func() {
 		session := keepakonf("--help")
 		Expect(session.ExitCode()).To(Equal(0))
+
 		for _, expected := range []string{"init", "sync", "context", "--apply", "--no-apply", "--group"} {
 			Expect(session.Out.Contents()).To(ContainSubstring(expected), "missing "+expected)
 		}

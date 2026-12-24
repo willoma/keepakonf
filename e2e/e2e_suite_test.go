@@ -20,7 +20,9 @@ func TestE2E(t *testing.T) {
 
 var _ = BeforeSuite(func() {
 	var err error
+
 	binPath, err = gexec.Build("github.com/willoma/keepakonf/cmd/keepakonf")
+
 	Expect(err).NotTo(HaveOccurred())
 })
 

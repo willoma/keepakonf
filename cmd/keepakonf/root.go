@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -17,15 +18,20 @@ func run(argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(argv) > 0 && argv[0] == elevate.HelperArg {
 		return elevate.Serve(stdin, stdout, stderr)
 	}
+
 	root := newRootCommand()
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.SetArgs(argv)
+
 	if err := root.Execute(); err != nil {
+		//nolint:errcheck // best-effort write to stderr; nothing left to do
 		_, _ = fmt.Fprintf(root.ErrOrStderr(), "keepakonf: %v\n", err)
+
 		return 2
 	}
+
 	return 0
 }
 
@@ -56,7 +62,8 @@ group, and offers to apply it on a TTY.`,
 	flags := root.Flags()
 	flags.BoolP("apply", "a", false, "Apply drift without asking")
 	flags.BoolP("no-apply", "n", false, "Report drift without applying or asking")
-	flags.StringArrayP("group", "g", nil, "Scope the run to this group (case-insensitive names and patterns); may be repeated")
+	flags.StringArrayP("group", "g", nil,
+		"Scope the run to this group (case-insensitive names and patterns); may be repeated")
 	root.MarkFlagsMutuallyExclusive("apply", "no-apply")
 
 	root.AddCommand(
@@ -65,13 +72,16 @@ group, and offers to apply it on a TTY.`,
 		newContextCommand(),
 		newPasswordlessCommand(),
 	)
+
 	return root
 }
 
-// notImplemented stubs a slice of the CLI surface until its port ticket
-// lands — always an operational error, never a silent pass.
+// errNotImplemented marks stubs of the CLI surface until their port
+// ticket lands — always an operational error, never a silent pass.
+var errNotImplemented = errors.New("not implemented in this version")
+
 func notImplemented(name string) func(*cobra.Command, []string) error {
 	return func(*cobra.Command, []string) error {
-		return fmt.Errorf("%s is not implemented in this version", name)
+		return fmt.Errorf("%s is %w", name, errNotImplemented)
 	}
 }

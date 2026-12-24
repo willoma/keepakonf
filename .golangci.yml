@@ -1,58 +1,92 @@
 version: "2"
 run:
   tests: true
+  timeout: 10m
 
 linters:
-  enable:
-    # correctness
-    - govet
-    - staticcheck
-    - unused
-    - errcheck
-    - errorlint
-    - nilerr
-    - forcetypeassert
-    - copyloopvar
-    - durationcheck
-    - reassign
-    # style
-    - gocritic
-    - revive
-    - whitespace
-    - godot
-    - misspell
-    - dupword
-    - predeclared
-    - errname
-    - asciicheck
-    # complexity
-    - gocyclo
-    - nestif
-    - funlen
-    - dupl
-    # performance
-    - perfsprint
-    - unconvert
-    - ineffassign
-    - goconst
-    # security & resources
-    - gosec
-    - bidichk
-    - bodyclose
-    - noctx
-    - containedctx
-    - fatcontext
-    # modernization & meta
-    - modernize
-    - exptostd
-    - intrange
-    - usestdlibvars
-    - exhaustive
-    - nolintlint
+  default: all
+  disable:
+    - cyclop # we prefer gocognit
+    - depguard # we do not have a list of allowed or forbidden dependencies
+    - exhaustruct # deprecated, but still in "all" linters
+    - exhaustruct_v5 # we often create structures without exhaustive fields
+    - gocyclo # we prefer gocognit
+    - gomodguard # deprecated, but still in "all" linters
+    - mnd # magic numbers are fine here
+    - noinlineerr # we use inline error handling
+    - nonamedreturns # conflicts with unnamedResult
+    - wsl # deprecated, but still in "all" linters
+    # additions for this codebase
+    - gochecknoglobals # internal/version.Version is ldflags-stamped by design
+    - testpackage # colocated white-box specs are this project's pattern
+    - paralleltest # ginkgo bootstrap funcs don't t.Parallel
+    - tparallel # ginkgo bootstrap funcs don't t.Parallel
+    - funcorder # too opinionated for a port mirroring a Rust layout
+
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      exclude-functions:
+        - (*os.File).Close
+      verbose: true
+    funlen:
+      lines: 100
+      statements: 50
+    gocognit:
+      min-complexity: 15
+    goconst:
+      min-occurrences: 5
+    gocritic:
+      enable-all: true
+      disabled-checks:
+        - ruleguard # no extra rule DSL layer
+        - whyNoLint # nolintlint covers it
+    godox:
+      keywords:
+        - TODO
+        - BUG
+        - FIXME
+        - "@TODO"
+    gosec:
+      excludes:
+        - G104 # errcheck covers it
+    ireturn:
+      allow:
+        - error
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    tagliatelle:
+      case:
+        rules:
+          json: snake
+          yaml: snake
+    unused:
+      exported-fields-are-used: false
+      local-variables-are-used: false
+    varnamelen:
+      min-name-length: 2
+      ignore-decls:
+        - f *os.File
+        - h http.Header
+        - i int
+        - r *http.Request
+        - r io.Reader
+        - w http.ResponseWriter
+        - w io.Writer
+    wrapcheck:
+      extra-ignore-sigs:
+        - (context.Context).Err()
+    wsl_v5:
+      allow-whole-block: true
+      default: all
+      disable:
+        - assign-exclusive
 
   exclusions:
-    paths:
-      - rust/
+    generated: strict
+    warn-unused: true
     rules:
       # subprocess helpers, shared table strings, and scaffolding ahead
       # of the specs that exercise them are normal in spec files
@@ -69,13 +103,29 @@ linters:
           - revive
         text: "dot-imports"
 
+formatters:
+  enable:
+    - gci
+    - gofumpt
   settings:
-    dupl:
-      threshold: 100
-    errcheck:
-      check-type-assertions: true
-    funlen:
-      lines: 120
-      statements: 80
-    goconst:
-      min-len: 3
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(github.com/willoma/keepakonf)
+        - localmodule
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
+
+output:
+  formats:
+    text:
+      colors: true
