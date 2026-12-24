@@ -1,6 +1,5 @@
-// Package e2e drives the real keepakonf binary as a subprocess, the way
-// rust/tests does — the binary is built once per run and every spec
-// spawns sessions against it.
+// Package e2e drives the real keepakonf binary as a subprocess — it is
+// built once per run and every spec spawns sessions against it.
 package e2e_test
 
 import (

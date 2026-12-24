@@ -25,8 +25,7 @@ func keepakonf(args ...string) *gexec.Session {
 }
 
 // keepakonfIn runs the binary with XDG_CONFIG_HOME and HOME pointed at
-// xdg — checks and applies stay in the temp dir. Mirrors the Rust
-// suite's keepakonf_in.
+// xdg — checks and applies stay in the temp dir.
 func keepakonfIn(xdg string, args ...string) *gexec.Session {
 	GinkgoHelper()
 

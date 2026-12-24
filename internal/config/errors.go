@@ -11,12 +11,12 @@ type Error struct {
 	Err  error
 }
 
-// at wraps a file-scoped failure — the port of Rust's Error::at.
+// at wraps a file-scoped failure.
 func at(path string, err error) *Error {
 	return &Error{Path: path, Err: err}
 }
 
-// atf builds a file-scoped message — the port of Rust's Error::at.
+// atf builds a file-scoped message.
 func atf(path, format string, args ...any) *Error {
 	return &Error{Path: path, Msg: fmt.Sprintf(format, args...)}
 }

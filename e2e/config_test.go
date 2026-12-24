@@ -9,11 +9,10 @@ import (
 	"github.com/onsi/gomega/gexec"
 )
 
-// Mirrors the config-loading slice of rust/tests/config.rs, driven
-// through the bare run — loading errors exit 2; a clean load then hits
-// the engine stub ("not implemented"), which doubles as the "load
-// succeeded" marker until the run ticket lands. Group *ordering* is
-// covered by unit specs — nothing prints groups yet.
+// Driven through the bare run — loading errors exit 2; a clean load
+// then hits the engine stub ("not implemented"), which doubles as the
+// "load succeeded" marker until the run ticket lands. Group *ordering*
+// is covered by unit specs — nothing prints groups yet.
 var _ = Describe("config loading", func() {
 	It("errors when the config directory is missing", func() {
 		Expect(keepakonfIn(GinkgoT().TempDir())).To(And(

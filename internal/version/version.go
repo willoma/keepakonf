@@ -16,8 +16,7 @@ var Version = "dev"
 
 // Newer reports whether cfg stamps a keepakonf version strictly newer
 // than bin. Both must be dotted triples of numbers ("1.2.3") — anything
-// else ("dev", "v1.2.3", "1.2") never compares newer, matching the Rust
-// version_newer.
+// else ("dev", "v1.2.3", "1.2") never compares newer.
 func Newer(cfg, bin string) bool {
 	cfgV, okCfg := parseTriple(cfg)
 	binV, okBin := parseTriple(bin)
@@ -32,7 +31,7 @@ func Newer(cfg, bin string) bool {
 }
 
 // parseTriple splits a trimmed "x.y.z" into its three numeric parts;
-// extra dotted segments are ignored, as in the Rust version.
+// extra dotted segments are ignored.
 func parseTriple(v string) ([3]uint64, bool) {
 	var out [3]uint64
 

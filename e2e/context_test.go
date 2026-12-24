@@ -8,7 +8,6 @@ import (
 	"github.com/onsi/gomega/gexec"
 )
 
-// Mirrors rust/tests/context.rs.
 var _ = Describe("context", func() {
 	It("dumps the determined vars without a config dir", func() {
 		Expect(keepakonfIn(GinkgoT().TempDir(), "context")).To(And(

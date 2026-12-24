@@ -107,8 +107,7 @@ func warnf(w io.Writer, format string, args ...any) {
 
 // parseYAML decodes a single-document YAML file into its root node — a
 // null node for an empty file. Multi-document input is an error:
-// yaml.Unmarshal would silently keep only the first, while the Rust
-// serde port rejects it.
+// yaml.Unmarshal would silently keep only the first.
 func parseYAML(text []byte) (*yaml.Node, error) {
 	var doc yaml.Node
 
@@ -509,7 +508,7 @@ func edges(groups []*Group) (dependents map[string][]string, indegree map[string
 }
 
 // depSet collects a group's deduped dependency names — a name listed
-// twice counts once, matching Rust's BTreeSet. Unknown names error.
+// twice counts once. Unknown names error.
 func depSet(group *Group, names map[string]bool) (map[string]bool, error) {
 	deps := make(map[string]bool, len(group.Depends))
 	for _, dep := range group.Depends {
