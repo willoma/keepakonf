@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/willoma/keepakonf/internal/contextvars"
@@ -13,9 +15,24 @@ func newContextCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := contextvars.Gather()
-			cmd.Printf("hostname: %s\nos: %s\narch: %s\ndistrib: %s\nfamily: %s\nversion: %s\ncodename: %s\nconfdir: %s\n",
-				ctx.Hostname, ctx.Os, ctx.Arch, ctx.Distrib, ctx.Family,
-				ctx.Version, ctx.Codename, ctx.Confdir)
+
+			var missing []string
+
+			for _, name := range contextvars.Names() {
+				value, _ := ctx.Var(name)
+
+				if value == "" {
+					missing = append(missing, name)
+
+					continue
+				}
+
+				cmd.Printf("%s: %s\n", name, value)
+			}
+
+			if len(missing) > 0 {
+				cmd.Printf("# undetermined: %s\n", strings.Join(missing, ", "))
+			}
 
 			return nil
 		},

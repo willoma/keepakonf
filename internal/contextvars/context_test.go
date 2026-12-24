@@ -81,17 +81,16 @@ var _ = Describe("GatherFrom", func() {
 
 		Expect(ctx.Arch).To(Equal(runtime.GOARCH))
 		Expect(ctx.Os).NotTo(BeEmpty())
-		Expect(ctx.Os).NotTo(Equal("unknown"))
 	})
 
-	It("degrades undeterminable values to unknown", func() {
+	It("degrades undeterminable values to the empty string", func() {
 		ctx := contextvars.GatherFrom("missing", "also-missing")
 
-		Expect(ctx.Hostname).To(Equal("unknown"))
-		Expect(ctx.Distrib).To(Equal("unknown"))
-		Expect(ctx.Family).To(Equal("unknown"))
-		Expect(ctx.Version).To(Equal("unknown"))
-		Expect(ctx.Codename).To(Equal("unknown"))
+		for _, name := range []string{"hostname", "distrib", "family", "version", "codename"} {
+			value, ok := ctx.Var(name)
+			Expect(ok).To(BeTrue(), name+" is a known var")
+			Expect(value).To(BeEmpty(), name+" should be undetermined")
+		}
 	})
 })
 

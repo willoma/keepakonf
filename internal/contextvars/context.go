@@ -1,6 +1,6 @@
 // Package contextvars gathers the injected context variables — testable
 // by `when` conditions and shown by `keepakonf context`. Gathered fresh
-// at every run; values that can't be determined degrade to "unknown"
+// at every run; values that can't be determined are the empty string
 // rather than failing.
 package contextvars
 
@@ -17,7 +17,6 @@ const (
 	procHostname = "/proc/sys/kernel/hostname"
 	etcOSRelease = "/etc/os-release"
 	libOSRelease = "/usr/lib/os-release"
-	unknown      = "unknown"
 )
 
 // Context holds the injected context variables — the set `when`
@@ -37,13 +36,23 @@ type Context struct {
 	// `family: x` means "this distro or anything based on x".
 	Family string
 	// Version is the distribution release — os-release VERSION_ID
-	// (26.04…); unknown on rolling distributions.
+	// (26.04…); empty on rolling distributions.
 	Version  string
 	Codename string
 	Confdir  string
 }
 
-// Var returns a context var by name — the set `when` conditions may test.
+// Names lists the context vars in display order — also the set `when`
+// may test (rejects anything else).
+func Names() []string {
+	return []string{
+		"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+	}
+}
+
+// Var returns a context var by name — the set `when` conditions may
+// test. A var that exists but can't be determined on this machine
+// reports the empty string.
 func (c *Context) Var(name string) (string, bool) {
 	switch name {
 	case "hostname":
@@ -102,7 +111,7 @@ func osName() string {
 
 // family is ID_LIKE, or ID itself when the distro heads its own family.
 func family(paths []string, distrib string) string {
-	if like := osReleaseValue(paths, "ID_LIKE"); like != unknown {
+	if like := osReleaseValue(paths, "ID_LIKE"); like != "" {
 		return like
 	}
 
@@ -112,7 +121,7 @@ func family(paths []string, distrib string) string {
 func hostname(path string) string {
 	h, err := os.ReadFile(path) //nolint:gosec // G304: paths are fixed constants or test-injected
 	if err != nil {
-		return unknown
+		return ""
 	}
 
 	return strings.TrimSpace(string(h))
@@ -121,7 +130,7 @@ func hostname(path string) string {
 func confdir() string {
 	dir, err := config.Dir()
 	if err != nil {
-		return unknown
+		return ""
 	}
 
 	return dir
@@ -135,7 +144,7 @@ func osReleaseValue(paths []string, key string) string {
 		}
 	}
 
-	return unknown
+	return ""
 }
 
 func osReleaseKey(path, key string) (string, bool) {
