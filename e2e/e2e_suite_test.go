@@ -1,6 +1,5 @@
-// Package e2e drives the real keepakonf binary as a subprocess, the way
-// rust/tests does — the binary is built once per run and every spec
-// spawns sessions against it.
+// Package e2e drives the real keepakonf binary as a subprocess — it is
+// built once per run and every spec spawns sessions against it.
 package e2e_test
 
 import (
@@ -22,7 +21,10 @@ func TestE2E(t *testing.T) {
 var _ = BeforeSuite(func() {
 	var err error
 
-	binPath, err = gexec.Build("github.com/willoma/keepakonf/cmd/keepakonf")
+	// Stamp a real version so keepakonf.yaml's `version:` compares —
+	// unversioned builds ("dev") can never warn about a newer stamp.
+	binPath, err = gexec.Build("github.com/willoma/keepakonf/cmd/keepakonf",
+		"-ldflags", "-X github.com/willoma/keepakonf/internal/version.Version=0.0.5")
 
 	Expect(err).NotTo(HaveOccurred())
 })

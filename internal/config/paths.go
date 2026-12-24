@@ -1,5 +1,3 @@
-// Package config loads the keepakonf configuration directory. Only the
-// path resolution exists for now; parsing lands with the config ticket.
 package config
 
 import (
