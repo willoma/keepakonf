@@ -122,15 +122,17 @@ var _ = Describe("LoadFrom", func() {
 		Expect(warnings).To(ContainSubstring("'remote' should be a string"))
 	})
 
-	It("accepts string and null remote silently", func() {
-		for _, remote := range []string{"remote: git@host:x\n", "remote:\n"} {
+	DescribeTable("accepts string and null remote silently",
+		func(remote string) {
 			dir := confdir()
 			write(dir, "keepakonf.yaml", remote)
 
 			_, warnings := loadOK(dir)
 			Expect(warnings).NotTo(ContainSubstring("remote"))
-		}
-	})
+		},
+		Entry("a string", "remote: git@host:x\n"),
+		Entry("null", "remote:\n"),
+	)
 
 	DescribeTable("top-level file rules",
 		func(name, expected string) {

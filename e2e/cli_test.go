@@ -63,13 +63,15 @@ var _ = Describe("the CLI surface", func() {
 		Entry("passwordless with a bogus action", "passwordless", "bogus"),
 	)
 
-	It("keeps verbosity global", func() {
-		for _, args := range [][]string{{"-v", "init"}, {"init", "-v"}} {
+	DescribeTable("keeps verbosity global",
+		func(args ...string) {
 			session := keepakonf(args...)
 			Expect(session.ExitCode()).To(Equal(2))
 			Expect(session.Err.Contents()).To(ContainSubstring("not implemented"))
-		}
-	})
+		},
+		Entry("before the subcommand", "-v", "init"),
+		Entry("after the subcommand", "init", "-v"),
+	)
 
 	It("rejects -a/-n/-g combined with a subcommand", func() {
 		// clap parses these then refuses the combination; cobra's flag
