@@ -5,6 +5,7 @@
 package elevate
 
 import (
+	"context"
 	"fmt"
 	"io"
 )
@@ -15,7 +16,7 @@ const HelperArg = "--system-helper"
 
 // Serve runs the helper's stdio protocol. Stubbed until the elevation
 // ticket lands.
-func Serve(_ io.Reader, _, stderr io.Writer) int {
+func Serve(_ context.Context, _ io.Reader, _, stderr io.Writer) int {
 	//nolint:errcheck // best-effort write to stderr; nothing left to do
 	_, _ = fmt.Fprintln(stderr, "keepakonf: --system-helper is not implemented in this version")
 
