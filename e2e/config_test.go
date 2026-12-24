@@ -15,7 +15,9 @@ import (
 // is covered by unit specs — nothing prints groups yet.
 var _ = Describe("config loading", func() {
 	It("errors when the config directory is missing", func() {
-		Expect(keepakonfIn(GinkgoT().TempDir())).To(And(
+		Expect(
+			keepakonfIn(GinkgoT().TempDir()),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", ContainSubstring("config directory not found")),
 		))
@@ -25,7 +27,10 @@ var _ = Describe("config loading", func() {
 		xdg := GinkgoT().TempDir()
 		Expect(os.MkdirAll(filepath.Join(xdg, "keepakonf"), 0o755)).To(Succeed())
 
-		Expect(keepakonfIn(xdg)).To(And(
+		Expect(
+
+			keepakonfIn(xdg),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", ContainSubstring("keepakonf.yaml")),
 		))
@@ -36,7 +41,10 @@ var _ = Describe("config loading", func() {
 			dir := confdir(GinkgoT().TempDir())
 			write(dir, name, content)
 
-			Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			Expect(
+
+				keepakonfIn(filepath.Dir(dir)),
+			).To(And(
 				gexec.Exit(2),
 				HaveField("Err.Contents()", ContainSubstring(expected)),
 			))
@@ -63,7 +71,10 @@ var _ = Describe("config loading", func() {
 		Expect(os.Mkdir(payload, 0o755)).To(Succeed())
 		write(payload, "payload.txt", "x\n")
 
-		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+		Expect(
+
+			keepakonfIn(filepath.Dir(dir)),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", ContainSubstring("not implemented")),
 		))
@@ -73,7 +84,10 @@ var _ = Describe("config loading", func() {
 		dir := confdir(GinkgoT().TempDir())
 		write(dir, "a.yaml", "depends: nope\ndirectives: []\n")
 
-		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+		Expect(
+
+			keepakonfIn(filepath.Dir(dir)),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", ContainSubstring("unknown dependency 'nope'")),
 		))
@@ -84,7 +98,10 @@ var _ = Describe("config loading", func() {
 		write(dir, "a.yaml", "depends: b\n")
 		write(dir, "b.yaml", "depends: a\n")
 
-		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+		Expect(
+
+			keepakonfIn(filepath.Dir(dir)),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", ContainSubstring("cycle")),
 		))
@@ -95,7 +112,10 @@ var _ = Describe("config loading", func() {
 		write(dir, "base.yaml",
 			"- type: file\n  path: .x\n  content: hi\n- type: bogus\n")
 
-		Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+		Expect(
+
+			keepakonfIn(filepath.Dir(dir)),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", And(
 				ContainSubstring("base.yaml"),
@@ -110,7 +130,10 @@ var _ = Describe("config loading", func() {
 			dir := confdir(GinkgoT().TempDir())
 			write(dir, "keepakonf.yaml", content)
 
-			Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			Expect(
+
+				keepakonfIn(filepath.Dir(dir)),
+			).To(And(
 				gexec.Exit(2),
 				HaveField("Err.Contents()", ContainSubstring(expected)),
 			))
@@ -126,7 +149,10 @@ var _ = Describe("config loading", func() {
 			dir := confdir(GinkgoT().TempDir())
 			write(dir, "keepakonf.yaml", content)
 
-			Expect(keepakonfIn(filepath.Dir(dir))).To(And(
+			Expect(
+
+				keepakonfIn(filepath.Dir(dir)),
+			).To(And(
 				gexec.Exit(2),
 				HaveField("Err.Contents()", And(
 					ContainSubstring("keepakonf: warning:"),

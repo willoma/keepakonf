@@ -8,14 +8,18 @@ import (
 
 var _ = Describe("the CLI surface", func() {
 	It("prints `keepakonf <version>`", func() {
-		Expect(keepakonf("--version")).To(And(
+		Expect(
+			keepakonf("--version"),
+		).To(And(
 			gexec.Exit(0),
 			HaveField("Out.Contents()", MatchRegexp(`^keepakonf \S+\n$`)),
 		))
 	})
 
 	It("lists the surface in --help", func() {
-		Expect(keepakonf("--help")).To(And(
+		Expect(
+			keepakonf("--help"),
+		).To(And(
 			gexec.Exit(0),
 			HaveField("Out.Contents()", And(
 				ContainSubstring("init"),
@@ -30,7 +34,9 @@ var _ = Describe("the CLI surface", func() {
 
 	DescribeTable("stubs unported slices with an operational error",
 		func(args ...string) {
-			Expect(keepakonf(args...)).To(And(
+			Expect(
+				keepakonf(args...),
+			).To(And(
 				gexec.Exit(2),
 				HaveField("Err.Contents()", ContainSubstring("not implemented")),
 			))
@@ -50,7 +56,10 @@ var _ = Describe("the CLI surface", func() {
 		xdg := GinkgoT().TempDir()
 		confdir(xdg)
 
-		Expect(keepakonfIn(xdg)).To(And(
+		Expect(
+
+			keepakonfIn(xdg),
+		).To(And(
 			gexec.Exit(2),
 			HaveField("Err.Contents()", ContainSubstring("not implemented")),
 		))
@@ -58,7 +67,9 @@ var _ = Describe("the CLI surface", func() {
 
 	DescribeTable("rejects conflicting or misplaced flags with exit 2",
 		func(args ...string) {
-			Expect(keepakonf(args...)).To(gexec.Exit(2))
+			Expect(
+				keepakonf(args...),
+			).To(gexec.Exit(2))
 		},
 		Entry("-a -n", "-a", "-n"),
 		Entry("-v -q", "-v", "-q"),
@@ -72,7 +83,9 @@ var _ = Describe("the CLI surface", func() {
 
 	DescribeTable("keeps verbosity global",
 		func(args ...string) {
-			Expect(keepakonf(args...)).To(And(
+			Expect(
+				keepakonf(args...),
+			).To(And(
 				gexec.Exit(2),
 				HaveField("Err.Contents()", ContainSubstring("not implemented")),
 			))
@@ -84,10 +97,14 @@ var _ = Describe("the CLI surface", func() {
 	It("rejects -a/-n/-g combined with a subcommand", func() {
 		// clap parses these then refuses the combination; cobra's flag
 		// scoping rejects them at parse time — either way exit 2.
-		Expect(keepakonf("-a", "context")).To(gexec.Exit(2))
+		Expect(
+			keepakonf("-a", "context"),
+		).To(gexec.Exit(2))
 	})
 
 	It("reports errors as `keepakonf: <err>`", func() {
-		Expect(keepakonf("init")).To(HaveField("Err.Contents()", HavePrefix("keepakonf: ")))
+		Expect(
+			keepakonf("init"),
+		).To(HaveField("Err.Contents()", HavePrefix("keepakonf: ")))
 	})
 })

@@ -10,7 +10,9 @@ import (
 
 var _ = Describe("context", func() {
 	It("dumps the determined vars without a config dir", func() {
-		Expect(keepakonfIn(GinkgoT().TempDir(), "context")).To(And(
+		Expect(
+			keepakonfIn(GinkgoT().TempDir(), "context"),
+		).To(And(
 			gexec.Exit(0),
 			HaveField("Out.Contents()", And(
 				ContainSubstring("hostname:"),
@@ -25,7 +27,10 @@ var _ = Describe("context", func() {
 	It("reflects XDG_CONFIG_HOME", func() {
 		xdg := GinkgoT().TempDir()
 
-		Expect(keepakonfIn(xdg, "context")).To(HaveField("Out.Contents()",
+		Expect(
+
+			keepakonfIn(xdg, "context"),
+		).To(HaveField("Out.Contents()",
 			ContainSubstring("confdir: "+filepath.Join(xdg, "keepakonf"))))
 	})
 })
