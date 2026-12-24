@@ -5,4 +5,6 @@ package version
 
 // Version is the build-stamped release version — "dev" when the binary
 // is built without stamping.
+//
+//nolint:gochecknoglobals // -ldflags -X can only stamp a package-level var
 var Version = "dev"

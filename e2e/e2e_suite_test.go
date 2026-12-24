@@ -1,7 +1,7 @@
 // Package e2e drives the real keepakonf binary as a subprocess, the way
 // rust/tests does — the binary is built once per run and every spec
 // spawns sessions against it.
-package e2e
+package e2e_test
 
 import (
 	"testing"
@@ -11,6 +11,7 @@ import (
 	"github.com/onsi/gomega/gexec"
 )
 
+//nolint:gochecknoglobals // gexec builds once in BeforeSuite; the path is shared suite state
 var binPath string
 
 func TestE2E(t *testing.T) {

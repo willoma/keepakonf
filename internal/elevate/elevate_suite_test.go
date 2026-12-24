@@ -1,4 +1,4 @@
-package elevate
+package elevate_test
 
 import (
 	"testing"

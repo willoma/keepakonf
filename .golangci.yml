@@ -13,6 +13,7 @@ linters:
     - exhaustruct # deprecated, but still in "all" linters
     - exhaustruct_v5 # we often create structures without exhaustive fields
     - gocyclo # we prefer gocognit
+    - gomodguard # deprecated, but still in "all" linters
     - gomodguard_v2 # we do not have a list of allowed or forbidden dependencies
     - mnd # magic numbers are fine here
     - noinlineerr # we use inline error handling
@@ -28,10 +29,6 @@ linters:
     - unqueryvet # we do not use SQL
     - wsl # deprecated, but still in "all" linters
     - zerologlint # we do not use zerolog
-    # additions for this codebase
-    - gochecknoglobals # internal/version.Version is ldflags-stamped by design
-    - testpackage # colocated white-box specs are this project's pattern
-    - funcorder # too opinionated for a port mirroring a Rust layout
 
   settings:
     errcheck:
