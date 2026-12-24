@@ -1,0 +1,127 @@
+// Package contextvars gathers the injected context variables — testable
+// by `when` conditions and shown by `keepakonf context`. Gathered fresh
+// at every run; values that can't be determined degrade to "unknown"
+// rather than failing.
+package contextvars
+
+import (
+	"os"
+	"strings"
+
+	"github.com/willoma/keepakonf/internal/config"
+)
+
+// System files the vars are read from.
+const (
+	procHostname = "/proc/sys/kernel/hostname"
+	etcOSRelease = "/etc/os-release"
+	libOSRelease = "/usr/lib/os-release"
+	unknown      = "unknown"
+)
+
+// Context holds the injected context variables — the set `when`
+// conditions may test.
+type Context struct {
+	Hostname string
+	// Distrib is the distribution name (os-release ID, e.g. arch,
+	// debian) — the exact-match var.
+	Distrib string
+	// Family is the family (or families) this distro belongs to —
+	// os-release ID_LIKE, falling back to ID itself when absent.
+	// `family: x` means "this distro or anything based on x".
+	Family   string
+	Codename string
+	Confdir  string
+}
+
+// Var returns a context var by name — the set `when` conditions may test.
+func (c *Context) Var(name string) (string, bool) {
+	switch name {
+	case "hostname":
+		return c.Hostname, true
+	case "distrib":
+		return c.Distrib, true
+	case "family":
+		return c.Family, true
+	case "codename":
+		return c.Codename, true
+	case "confdir":
+		return c.Confdir, true
+	}
+
+	return "", false
+}
+
+// Gather collects the context vars for this machine from the standard
+// system files.
+func Gather() Context {
+	return GatherFrom(procHostname, etcOSRelease, libOSRelease)
+}
+
+// GatherFrom gathers against explicit file paths — Gather with the
+// standard locations; exported for tests.
+func GatherFrom(hostnamePath string, osReleasePaths ...string) Context {
+	distrib := osReleaseValue(osReleasePaths, "ID")
+
+	return Context{
+		Hostname: hostname(hostnamePath),
+		Family:   family(osReleasePaths, distrib),
+		Distrib:  distrib,
+		Codename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
+		Confdir:  confdir(),
+	}
+}
+
+// family is ID_LIKE, or ID itself when the distro heads its own family.
+func family(paths []string, distrib string) string {
+	if like := osReleaseValue(paths, "ID_LIKE"); like != unknown {
+		return like
+	}
+
+	return distrib
+}
+
+func hostname(path string) string {
+	h, err := os.ReadFile(path) //nolint:gosec // G304: paths are fixed constants or test-injected
+	if err != nil {
+		return unknown
+	}
+
+	return strings.TrimSpace(string(h))
+}
+
+func confdir() string {
+	dir, err := config.Dir()
+	if err != nil {
+		return unknown
+	}
+
+	return dir
+}
+
+// osReleaseValue reads a key from the first os-release file holding it.
+func osReleaseValue(paths []string, key string) string {
+	for _, path := range paths {
+		if value, ok := osReleaseKey(path, key); ok {
+			return value
+		}
+	}
+
+	return unknown
+}
+
+func osReleaseKey(path, key string) (string, bool) {
+	text, err := os.ReadFile(path) //nolint:gosec // G304: paths are fixed constants or test-injected
+	if err != nil {
+		return "", false
+	}
+
+	for line := range strings.SplitSeq(string(text), "\n") {
+		k, v, found := strings.Cut(line, "=")
+		if found && k == key {
+			return strings.Trim(v, `"`), true
+		}
+	}
+
+	return "", false
+}
