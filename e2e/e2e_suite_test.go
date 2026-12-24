@@ -22,7 +22,10 @@ func TestE2E(t *testing.T) {
 var _ = BeforeSuite(func() {
 	var err error
 
-	binPath, err = gexec.Build("github.com/willoma/keepakonf/cmd/keepakonf")
+	// Stamp a real version so keepakonf.yaml's `version:` compares —
+	// unversioned builds ("dev") can never warn about a newer stamp.
+	binPath, err = gexec.Build("github.com/willoma/keepakonf/cmd/keepakonf",
+		"-ldflags", "-X github.com/willoma/keepakonf/internal/version.Version=0.0.5")
 
 	Expect(err).NotTo(HaveOccurred())
 })

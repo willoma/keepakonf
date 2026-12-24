@@ -34,9 +34,19 @@ var _ = Describe("the CLI surface", func() {
 		Entry("sync with a URL", "sync", "https://example.com/cfg.git"),
 		Entry("passwordless", "passwordless"),
 		Entry("passwordless enable", "passwordless", "enable"),
-		Entry("the bare check/apply run"),
 		Entry("the hidden helper flag", "--system-helper"),
 	)
+
+	It("reaches the check/apply stub past a valid config", func() {
+		// The bare run loads the config directory first — it needs the
+		// isolated environment, then falls through to the engine stub.
+		xdg := GinkgoT().TempDir()
+		confdir(xdg)
+
+		session := keepakonfIn(xdg)
+		Expect(session.ExitCode()).To(Equal(2))
+		Expect(session.Err.Contents()).To(ContainSubstring("not implemented"))
+	})
 
 	DescribeTable("rejects conflicting or misplaced flags with exit 2",
 		func(args ...string) {

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/version"
 )
 
@@ -16,7 +17,7 @@ func newRootCommand() *cobra.Command {
 reports drift. Bare keepakonf checks the system, reports drift grouped by
 group, and offers to apply it on a TTY.`,
 		Args:              cobra.NoArgs,
-		RunE:              notImplemented("check/apply"),
+		RunE:              runCheckApply,
 		Version:           version.Version,
 		SilenceUsage:      true,
 		SilenceErrors:     true,
@@ -45,4 +46,15 @@ group, and offers to apply it on a TTY.`,
 	)
 
 	return root
+}
+
+// runCheckApply is the bare-run entry: load the config directory, then
+// check, report and apply — the engine phases land in their own tickets.
+func runCheckApply(cmd *cobra.Command, _ []string) error {
+	if _, err := config.Load(cmd.ErrOrStderr()); err != nil {
+		//nolint:wrapcheck // config errors carry their own location context
+		return err
+	}
+
+	return notImplemented("check/apply")(cmd, nil)
 }
