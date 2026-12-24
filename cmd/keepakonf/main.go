@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -42,8 +41,7 @@ func run(ctx context.Context, argv []string, stdin io.Reader, stdout, stderr io.
 			return 130 // terminated by signal — 128 + SIGINT
 		}
 
-		//nolint:errcheck // best-effort write to stderr; nothing left to do
-		_, _ = fmt.Fprintf(root.ErrOrStderr(), "keepakonf: %v\n", err)
+		root.PrintErrf("keepakonf: %v\n", err)
 
 		return 2
 	}
