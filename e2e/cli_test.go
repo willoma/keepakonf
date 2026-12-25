@@ -57,7 +57,6 @@ var _ = Describe("the CLI surface", func() {
 		confdir(xdg)
 
 		Expect(
-
 			keepakonfIn(xdg),
 		).To(And(
 			gexec.Exit(2),

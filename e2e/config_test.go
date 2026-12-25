@@ -28,7 +28,6 @@ var _ = Describe("config loading", func() {
 		Expect(os.MkdirAll(filepath.Join(xdg, "keepakonf"), 0o755)).To(Succeed())
 
 		Expect(
-
 			keepakonfIn(xdg),
 		).To(And(
 			gexec.Exit(2),
@@ -42,7 +41,6 @@ var _ = Describe("config loading", func() {
 			write(dir, name, content)
 
 			Expect(
-
 				keepakonfIn(filepath.Dir(dir)),
 			).To(And(
 				gexec.Exit(2),
@@ -72,7 +70,6 @@ var _ = Describe("config loading", func() {
 		write(payload, "payload.txt", "x\n")
 
 		Expect(
-
 			keepakonfIn(filepath.Dir(dir)),
 		).To(And(
 			gexec.Exit(2),
@@ -85,7 +82,6 @@ var _ = Describe("config loading", func() {
 		write(dir, "a.yaml", "depends: nope\ndirectives: []\n")
 
 		Expect(
-
 			keepakonfIn(filepath.Dir(dir)),
 		).To(And(
 			gexec.Exit(2),
@@ -99,7 +95,6 @@ var _ = Describe("config loading", func() {
 		write(dir, "b.yaml", "depends: a\n")
 
 		Expect(
-
 			keepakonfIn(filepath.Dir(dir)),
 		).To(And(
 			gexec.Exit(2),
@@ -113,7 +108,6 @@ var _ = Describe("config loading", func() {
 			"- type: file\n  path: .x\n  content: hi\n- type: bogus\n")
 
 		Expect(
-
 			keepakonfIn(filepath.Dir(dir)),
 		).To(And(
 			gexec.Exit(2),
@@ -131,7 +125,6 @@ var _ = Describe("config loading", func() {
 			write(dir, "keepakonf.yaml", content)
 
 			Expect(
-
 				keepakonfIn(filepath.Dir(dir)),
 			).To(And(
 				gexec.Exit(2),
@@ -150,7 +143,6 @@ var _ = Describe("config loading", func() {
 			write(dir, "keepakonf.yaml", content)
 
 			Expect(
-
 				keepakonfIn(filepath.Dir(dir)),
 			).To(And(
 				gexec.Exit(2),

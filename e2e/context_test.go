@@ -28,7 +28,6 @@ var _ = Describe("context", func() {
 		xdg := GinkgoT().TempDir()
 
 		Expect(
-
 			keepakonfIn(xdg, "context"),
 		).To(HaveField("Out.Contents()",
 			ContainSubstring("confdir: "+filepath.Join(xdg, "keepakonf"))))
