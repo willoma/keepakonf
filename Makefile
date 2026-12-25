@@ -1,5 +1,6 @@
 BINARY_NAME=keepakonf
 GO=go
+PKG?=./...
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X github.com/willoma/keepakonf/internal/version.Version=$(VERSION)"
 
@@ -23,11 +24,11 @@ bin/$(BINARY_NAME): $(GO_SOURCES) go.mod go.sum
 	@mkdir -p $(dir $@)
 	$(GO) build $(LDFLAGS) -o $@ ./cmd/keepakonf
 
-## test: Run all suites
+## test: Run all suites (scope with PKG=./path/...)
 test:
 	$(GO) run github.com/onsi/ginkgo/v2/ginkgo \
 		-r -p --randomize-all --randomize-suites --trace \
-		--fail-on-pending --fail-on-empty --keep-going --race
+		--fail-on-pending --fail-on-empty --keep-going --race $(PKG)
 
 ## check: Format, lint and test
 check: fmt lint test
@@ -36,7 +37,7 @@ check: fmt lint test
 lint:
 	@command -v golangci-lint > /dev/null || \
 		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
-	golangci-lint run ./...
+	golangci-lint run $(PKG)
 	@echo "Checking for TODO/FIXME/BUG ..."
 	@matches=$$(git grep -nE '(TODO|FIXME|BUG)' -- . \
 		':!*.go' ':!rust/' ':!Makefile' ':!.golangci.yml' || true); \
