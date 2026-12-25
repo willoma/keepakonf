@@ -27,10 +27,11 @@ Agent conventions (workflow, scripts, issue tracking) live in
 When working with an agent, commit and push are persistent toggles, both
 on by default:
 
-- `commit` / `no commit` — while on, later changes are committed
-  automatically; `no commit` turns it off until `commit` again.
-- `push` / `no push` — while on, commits are pushed; `no push` holds them
-  until `push` again.
+- `commit` / `no commit` ("do not commit") — while on, later changes are
+  committed automatically; `no commit` turns it off until `commit` again.
+- `push` / `no push` ("do not push") — while on, commits (including
+  existing unpushed ones) are pushed; `no push` holds them until `push`
+  again.
 
 An explicit instruction like "commit" or "push" is approval for the agent
 to run the matching script. Agents end their replies with the current

@@ -1,6 +1,5 @@
 #!/bin/sh
-# Start an issue branch from an up-to-date main, deleting local and
-# remote branches whose PR has been merged.
+# Start an issue branch from an up-to-date main, cleaning merged branches.
 #
 # Usage: scripts/agents/start-issue <branch>
 set -eu
@@ -33,42 +32,7 @@ if git show-ref --verify --quiet "refs/heads/$branch"; then
 	exit 1
 fi
 
-if ! command -v gh >/dev/null 2>&1; then
-	echo "start-issue: gh not found" >&2
-	exit 1
-fi
-
 git switch main
 git pull --ff-only
-git fetch --prune
-
-merged=$(gh pr list --state merged --limit 200 --json headRefName --jq '.[].headRefName')
-merged=$(printf '%s\n' "$merged" | sort -u)
-open=$(gh pr list --state open --limit 200 --json headRefName --jq '.[].headRefName')
-open=$(printf '%s\n' "$open" | sort -u)
-
-for candidate in $merged; do
-	[ -n "$candidate" ] || continue
-
-	case "$candidate" in
-		main|master)
-			continue
-			;;
-	esac
-
-	if printf '%s\n' "$open" | grep -Fxq "$candidate"; then
-		continue
-	fi
-
-	if git show-ref --verify --quiet "refs/heads/$candidate"; then
-		echo "start-issue: deleting local branch '$candidate'"
-		git branch -D "$candidate"
-	fi
-
-	if git ls-remote --exit-code --heads origin "$candidate" >/dev/null 2>&1; then
-		echo "start-issue: deleting remote branch '$candidate'"
-		git push origin --delete "$candidate"
-	fi
-done
-
+scripts/agents/clean-branches
 git switch -c "$branch"

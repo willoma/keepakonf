@@ -21,7 +21,7 @@ Specs use Ginkgo + Gomega; node names must form readable sentences. See `docs/ag
 
 ### Workflow
 
-How to collaborate: discuss before implementing structural changes; commit + push is the default, hold only when asked. See `docs/agents/workflow.md`.
+How to collaborate: discuss before implementing structural changes; commit and push are persistent toggles (default on); use the agent scripts in `scripts/agents/`. See `docs/agents/workflow.md`.
 
 ### User docs
 

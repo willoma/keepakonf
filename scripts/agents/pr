@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/agents/pr draft [number]
 #   scripts/agents/pr ready [number]
-#   scripts/agents/pr open <issue> <pr-title> <pr-body-file>
+#   scripts/agents/pr open <issue|none> <pr-title> <pr-body-file>
 set -eu
 
 usage() {
@@ -66,13 +66,6 @@ case "$action" in
 			exit 1
 		}
 
-		case "$issue" in
-			''|*[!0-9]*)
-				echo "pr open: issue must be numeric, got '$issue'" >&2
-				exit 1
-				;;
-		esac
-
 		branch=$(git symbolic-ref --short HEAD)
 
 		case "$branch" in
@@ -80,20 +73,37 @@ case "$action" in
 				echo "pr open: refusing to open a PR from '$branch'" >&2
 				exit 1
 				;;
-			"${issue}-"*|*"/${issue}-"*)
-				;;
-			*)
-				echo "pr open: branch '$branch' does not match issue #$issue" >&2
-				exit 1
-				;;
 		esac
+
+		if [ "$issue" != none ]; then
+			case "$issue" in
+				''|*[!0-9]*)
+					echo "pr open: issue must be numeric or 'none', got '$issue'" >&2
+					exit 1
+					;;
+			esac
+
+			case "$branch" in
+				"${issue}-"*|*"/${issue}-"*)
+					;;
+				*)
+					echo "pr open: branch '$branch' does not match issue #$issue" >&2
+					exit 1
+					;;
+			esac
+		fi
 
 		[ -s "$body_file" ] || {
 			echo "pr open: PR body file is empty or missing: $body_file" >&2
 			exit 1
 		}
 
-		if ! grep -Eq "Closes #${issue}([^0-9]|$)" "$body_file"; then
+		if [ "$issue" = none ]; then
+			if ! grep -Fq "Closes: none" "$body_file"; then
+				echo "pr open: PR body must contain 'Closes: none'" >&2
+				exit 1
+			fi
+		elif ! grep -Eq "Closes #${issue}([^0-9]|$)" "$body_file"; then
 			echo "pr open: PR body must contain 'Closes #$issue'" >&2
 			exit 1
 		fi
