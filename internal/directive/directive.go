@@ -72,37 +72,18 @@ type Skipped struct{}
 func (Skipped) verdict() {}
 
 // Directive is a parsed directive — the unit of the expected
-// configuration. The `type` key discriminates; Kind carries the parsed
-// payload. Envelope keys like `when` live on the directive itself, never
-// inside the kind.
+// configuration. The `type` key discriminates; the embedded Kind carries
+// the parsed payload and promotes its Check/Apply/Describe behavior.
+// Envelope keys like `when` live on the directive itself, never inside
+// the kind.
 type Directive struct {
+	// Kind is the parsed type-specific payload.
+	Kind
+
 	// When is the raw envelope condition — parsed by the when ticket.
 	When *yaml.Node
 	// Type discriminates the kind.
 	Type string
-	// Kind is the parsed type-specific payload.
-	Kind Kind
-}
-
-// Check checks the live system against this directive.
-func (d *Directive) Check(env Env) Verdict {
-	return d.Kind.Check(env)
-}
-
-// Describe returns the one-line identity for reports — what the
-// directive manages.
-func (d *Directive) Describe(env Env) string {
-	return d.Kind.Describe(env)
-}
-
-// Apply mutates the live system toward this directive. Only meaningful
-// on a drifted directive — check first.
-func (d *Directive) Apply(env Env) error {
-	if err := d.Kind.Apply(env); err != nil {
-		return fmt.Errorf("apply: %w", err)
-	}
-
-	return nil
 }
 
 // parseError locates a malformed directive — group name and list index —
