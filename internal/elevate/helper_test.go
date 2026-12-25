@@ -10,13 +10,15 @@ import (
 	"github.com/willoma/keepakonf/internal/elevate"
 )
 
-var _ = Describe("Serve", func() {
-	It("stubs with an operational error until the elevation ticket lands", func() {
-		stderr := &bytes.Buffer{}
+var _ = Describe("Serving the helper", func() {
+	Context("when invoked", func() {
+		It("reports 'not implemented' with exit 2", func() {
+			stderr := &bytes.Buffer{}
 
-		code := elevate.Serve(context.Background(), &bytes.Buffer{}, &bytes.Buffer{}, stderr)
+			code := elevate.Serve(context.Background(), &bytes.Buffer{}, &bytes.Buffer{}, stderr)
 
-		Expect(code).To(Equal(2))
-		Expect(stderr.String()).To(ContainSubstring("not implemented"))
+			Expect(code).To(Equal(2))
+			Expect(stderr.String()).To(ContainSubstring("not implemented"))
+		})
 	})
 })

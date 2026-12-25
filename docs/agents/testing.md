@@ -1,0 +1,57 @@
+# Testing
+
+Specs use **Ginkgo** containers (`Describe`, `Context`, `DescribeTable`, `It`,
+`Entry`) and **Gomega** matchers. Suites run via `go test` — see `make test`.
+
+## Spec names must form sentences
+
+Ginkgo renders a spec's full name by space-joining every container in its
+chain with the leaf's text, and failure output marks the leaf with `[It]` —
+which reads as the word "it". Write node texts so the rendered name parses
+as an English sentence:
+
+| Node | Role | Shape |
+|---|---|---|
+| `Describe` | the domain under test | a clause: gerund (`"Loading the configuration"`) or preposition (`"In the CLI surface"`) — **never a bare identifier** (`"LoadFrom"`, `"Dir"`) |
+| `Context` / `DescribeTable` | the circumstance | a `when`/`for` clause (`"when keepakonf.yaml is malformed"`, `"for the remote key"`) |
+| `It` / `Entry` | the predicate | a bare verb phrase (`"rejects a scalar"`, `"returns ErrNoConfigDir"`) — **never starts with `when`/`for`, never echoes the args** |
+
+```go
+var _ = Describe("Loading a config directory", func() {
+	Context("when keepakonf.yaml is missing", func() {
+		It("fails, naming the missing file", ...)
+	})
+
+	DescribeTable("when a reserved name is given as a default",
+		func(name string) { ... },
+		Entry("rejects 'type'", "type"),
+		Entry("rejects 'when'", "when"),
+	)
+})
+```
+
+Renders (and reads) as:
+
+```
+Loading a config directory, when keepakonf.yaml is missing, it fails, naming the missing file
+Loading a config directory, when a reserved name is given as a default, it rejects 'type'
+```
+
+A `DescribeTable`'s entries are predicates, so they name what the shared body
+does for that case. When the *outcome* varies per entry, name the result
+(`"returns true for a newer config version"`); when it is uniform, name the
+violation (`"rejects a non-string key"`).
+
+## Assertion style
+
+- Inline the producing call into `Expect(...)`, and let the multi-return
+  idiom assert trailing values: `Expect(load(dir)).Error().To(beLoadError(...))`
+  asserts both the `*config.Config` and warnings by trailing matchers.
+- Helpers own mechanical expectations, specs own semantic ones:
+  `runKeepakonfWithExitCode(code, files, args...)` (e2e) and `loadOK(dir)` /
+  `beLoadError(path, wants...)` (config unit specs) assert internally via
+  `GinkgoHelper()`; the spec asserts only what varies.
+- Assert error *types and fields* where a type exists (`*config.Error` +
+  `HaveField("Path", …)`, `*pflag.NotExistError` + `GetSpecifiedName()`,
+  sentinel identity for `ErrNoConfigDir`); keep message substrings only
+  where the error is untyped or crosses the process boundary (stderr).

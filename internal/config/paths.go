@@ -7,8 +7,12 @@ import (
 )
 
 var (
-	errNoConfigDir  = errors.New("cannot locate the config directory: neither XDG_CONFIG_HOME nor HOME is set")
-	errNoTargetHome = errors.New("cannot locate the target user's home: HOME is not set")
+	// ErrNoConfigDir reports that neither XDG_CONFIG_HOME nor HOME holds
+	// an absolute path, so the config directory cannot be located.
+	ErrNoConfigDir = errors.New("cannot locate the config directory: neither XDG_CONFIG_HOME nor HOME is set")
+	// ErrNoTargetHome reports that HOME is not an absolute path, so the
+	// target user's home cannot be located.
+	ErrNoTargetHome = errors.New("cannot locate the target user's home: HOME is not set")
 )
 
 // Dir returns the config directory: $XDG_CONFIG_HOME/keepakonf when set
@@ -23,7 +27,7 @@ func Dir() (string, error) {
 		return filepath.Join(home, ".config", "keepakonf"), nil
 	}
 
-	return "", errNoConfigDir
+	return "", ErrNoConfigDir
 }
 
 // TargetHome returns the target user's home — the effective user's in
@@ -33,5 +37,5 @@ func TargetHome() (string, error) {
 		return home, nil
 	}
 
-	return "", errNoTargetHome
+	return "", ErrNoTargetHome
 }
