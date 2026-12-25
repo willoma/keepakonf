@@ -35,7 +35,9 @@ for branch in $merged; do
 		git branch -D "$branch"
 	fi
 
-	if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+	# `git fetch --prune` above keeps remote-tracking refs current — no
+	# per-branch network round trip.
+	if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
 		echo "clean-branches: deleting remote branch '$branch'"
 		git push origin --delete "$branch"
 	fi
