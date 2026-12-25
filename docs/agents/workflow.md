@@ -23,6 +23,10 @@ How to collaborate on this repo.
   commit yet"); a hold stands until lifted — typically while they review
   a structural change locally. Absent an explicit hold, keep committing
   and pushing.
+- A hold on an open PR also means converting it to a draft
+  (`gh pr convert-to-draft`) — the merge button stays disabled while
+  fixes are pending. Mark it ready (`gh pr ready`) once the user
+  approves the changes and the fixes are pushed.
 - Before claiming green: `go test ./...` and `make lint`.
 
 ## Discuss before implementing
