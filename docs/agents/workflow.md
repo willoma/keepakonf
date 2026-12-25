@@ -35,6 +35,8 @@ script — do not ask again; the permission layer handles the prompt.
   hold active, if the PR is a draft, mark it ready (`gh pr ready`) —
   asking to push while a PR is open approves shipping; keep draft only if
   asked. A new hold re-drafts it. No PR yet: do nothing.
+- End every reply with the current toggle state in italics, e.g.
+  *Toggles: commit on, push on*.
 - Before claiming green: `make check` (format, lint, test).
 
 ## Agent scripts

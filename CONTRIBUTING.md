@@ -33,7 +33,8 @@ on by default:
   until `push` again.
 
 An explicit instruction like "commit" or "push" is approval for the agent
-to run the matching script.
+to run the matching script. Agents end their replies with the current
+toggle state in italics, e.g. *Toggles: commit on, push on*.
 
 ## Releasing
 
