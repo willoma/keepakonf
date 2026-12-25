@@ -5,6 +5,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/spf13/pflag"
 )
 
 // execute runs a fresh command tree — cobra accumulates flag state, so
@@ -57,25 +58,36 @@ var _ = Describe("the command tree", func() {
 	})
 
 	DescribeTable("rejects conflicting flags",
-		func(args ...string) {
-			Expect(execute(args...)).Error().To(HaveOccurred())
+		func(group string, args ...string) {
+			// cobra builds flag-group errors with fmt.Errorf — no typed
+			// error to match, so assert the flag group it names.
+			Expect(execute(args...)).Error().To(MatchError(And(
+				ContainSubstring("flags in the group ["+group+"]"),
+				ContainSubstring("none of the others can be"),
+			)))
 		},
-		Entry("apply vs no-apply", "-a", "-n"),
-		Entry("verbose vs quiet", "-v", "-q"),
-		Entry("verbose vs quiet on a subcommand", "init", "-v", "-q"),
+		Entry("apply vs no-apply", "apply no-apply", "-a", "-n"),
+		Entry("verbose vs quiet", "verbose quiet", "-v", "-q"),
+		Entry("verbose vs quiet on a subcommand", "verbose quiet", "init", "-v", "-q"),
 	)
 
 	DescribeTable("rejects run flags combined with a subcommand",
-		func(args ...string) {
-			Expect(execute(args...)).Error().To(HaveOccurred())
+		func(name string, args ...string) {
+			Expect(execute(args...)).Error().To(And(
+				BeAssignableToTypeOf(&pflag.NotExistError{}),
+				HaveField("GetSpecifiedName()", Equal(name)),
+			))
 		},
-		Entry("-a init", "-a", "init"),
-		Entry("-n context", "-n", "context"),
-		Entry("-g desktop sync", "-g", "desktop", "sync"),
-		Entry("init -a", "init", "-a"),
+		Entry("-a init", "a", "-a", "init"),
+		Entry("-n context", "n", "-n", "context"),
+		Entry("-g desktop sync", "g", "-g", "desktop", "sync"),
+		Entry("init -a", "a", "init", "-a"),
 	)
 
 	It("rejects positional args on the bare run", func() {
-		Expect(execute("desktop")).Error().To(HaveOccurred())
+		// Untyped cobra error — assert the offending arg it reports.
+		Expect(execute("desktop")).Error().To(MatchError(ContainSubstring(
+			`unknown command "desktop"`,
+		)))
 	})
 })

@@ -40,9 +40,7 @@ var _ = Describe("Dir", func() {
 		GinkgoT().Setenv("XDG_CONFIG_HOME", "relative/dir")
 		GinkgoT().Setenv("HOME", "")
 
-		Expect(config.Dir()).Error().To(MatchError(ContainSubstring(
-			"cannot locate the config directory",
-		)))
+		Expect(config.Dir()).Error().To(MatchError(config.ErrNoConfigDir))
 	})
 })
 
@@ -57,8 +55,6 @@ var _ = Describe("TargetHome", func() {
 	It("errors when HOME is unset or relative", func() {
 		GinkgoT().Setenv("HOME", "relative/dir")
 
-		Expect(config.TargetHome()).Error().To(MatchError(ContainSubstring(
-			"cannot locate the target user's home",
-		)))
+		Expect(config.TargetHome()).Error().To(MatchError(config.ErrNoTargetHome))
 	})
 })

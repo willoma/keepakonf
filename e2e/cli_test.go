@@ -66,19 +66,22 @@ var _ = Describe("the CLI surface", func() {
 	})
 
 	DescribeTable("rejects conflicting or misplaced flags with exit 2",
-		func(args ...string) {
+		func(expected string, args ...string) {
 			Expect(
 				keepakonf(args...),
-			).To(gexec.Exit(2))
+			).To(And(
+				gexec.Exit(2),
+				HaveField("Err.Contents()", ContainSubstring(expected)),
+			))
 		},
-		Entry("-a -n", "-a", "-n"),
-		Entry("-v -q", "-v", "-q"),
-		Entry("-a init", "-a", "init"),
-		Entry("-n context", "-n", "context"),
-		Entry("-g desktop sync", "-g", "desktop", "sync"),
-		Entry("init -a", "init", "-a"),
-		Entry("a positional group name", "desktop"),
-		Entry("passwordless with a bogus action", "passwordless", "bogus"),
+		Entry("-a -n", "flags in the group [apply no-apply]", "-a", "-n"),
+		Entry("-v -q", "flags in the group [verbose quiet]", "-v", "-q"),
+		Entry("-a init", "unknown shorthand flag: 'a'", "-a", "init"),
+		Entry("-n context", "unknown shorthand flag: 'n'", "-n", "context"),
+		Entry("-g desktop sync", "unknown shorthand flag: 'g'", "-g", "desktop", "sync"),
+		Entry("init -a", "unknown shorthand flag: 'a'", "init", "-a"),
+		Entry("a positional group name", `unknown command "desktop"`, "desktop"),
+		Entry("passwordless with a bogus action", `invalid argument "bogus"`, "passwordless", "bogus"),
 	)
 
 	DescribeTable("keeps verbosity global",
@@ -95,11 +98,14 @@ var _ = Describe("the CLI surface", func() {
 	)
 
 	It("rejects -a/-n/-g combined with a subcommand", func() {
-		// clap parses these then refuses the combination; cobra's flag
-		// scoping rejects them at parse time — either way exit 2.
+		// Local run flags are scoped to the bare run — the subcommand
+		// reports them as unknown.
 		Expect(
 			keepakonf("-a", "context"),
-		).To(gexec.Exit(2))
+		).To(And(
+			gexec.Exit(2),
+			HaveField("Err.Contents()", ContainSubstring("unknown shorthand flag: 'a'")),
+		))
 	})
 
 	It("reports errors as `keepakonf: <err>`", func() {
