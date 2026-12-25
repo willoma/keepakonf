@@ -2,12 +2,20 @@
 
 How to collaborate on this repo.
 
+## Answer first, act on approval
+
+A question is never approval to act: answer it and stop. Read-only
+inspection is fine; run state-changing commands or edit files only when
+the user explicitly approves the action or instructs it. A presented
+plan, or a question about it, is not approval.
+
 ## Starting an issue
 
 - First switch to `main`, pull, and delete branches whose PRs have merged
   (locally and remote). Then branch off `main` as `feat/<issue>-<slug>`
   or `fix/<issue>-<slug>` — see `docs/agents/issue-tracker.md` for the
-  naming convention.
+  naming convention. Run these steps only after the user approves
+  starting the issue.
 - Before implementing, read the issue and the code it touches, then
   present a plan — always, clear issue or not. When the issue is vague,
   stale, or ambiguous, ask questions first so the plan is informed.

@@ -1,5 +1,10 @@
 # keepakonf
 
+## Answer first, act on approval
+
+A question is never approval to act: answer it and stop. Change state
+(commands, files) only on explicit approval or instruction. See `docs/agents/workflow.md`.
+
 ## Agent skills
 
 ### Issue tracker
