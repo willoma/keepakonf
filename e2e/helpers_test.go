@@ -13,34 +13,24 @@ import (
 	. "github.com/onsi/gomega/success"
 )
 
-// runKeepakonfWithExitCode runs the binary isolated in a fresh config
-// root — a temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits
-// with code. files, when non-nil, is written under <tmp>/keepakonf
-// before the run (keepakonf.yaml is just one more key); nil leaves no
-// config dir. The returned session is finished — assert its output.
-func runKeepakonfWithExitCode(code int, files map[string]string, args ...string) *gexec.Session {
+// runKeepakonfWithExitCode runs the binary isolated in a fresh root — a
+// temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits with
+// code. setup, when non-nil, prepares the root before the run: the
+// config directory is <root>/keepakonf, the home root is <root> itself.
+// The returned session is finished — assert its output.
+func runKeepakonfWithExitCode(code int, setup func(root string), args ...string) *gexec.Session {
 	GinkgoHelper()
 
-	xdg := GinkgoT().TempDir()
-
-	if files != nil {
-		writeConfig(xdg, files)
+	root := GinkgoT().TempDir()
+	if setup != nil {
+		setup(root)
 	}
-
-	return runKeepakonfIn(code, xdg, args...)
-}
-
-// runKeepakonfIn runs the binary isolated in xdg — set as both
-// XDG_CONFIG_HOME and HOME — and asserts it exits with code. The
-// returned session is finished — assert its output.
-func runKeepakonfIn(code int, xdg string, args ...string) *gexec.Session {
-	GinkgoHelper()
 
 	// Setenv replaces the entries in os.Environ (a plain append would
 	// leave duplicates when the runner already exports them); it is
 	// restored after the spec.
-	GinkgoT().Setenv("XDG_CONFIG_HOME", xdg)
-	GinkgoT().Setenv("HOME", xdg)
+	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
+	GinkgoT().Setenv("HOME", root)
 
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = os.Environ()
@@ -52,13 +42,36 @@ func runKeepakonfIn(code int, xdg string, args ...string) *gexec.Session {
 	return session
 }
 
-// writeConfig writes config files under <xdg>/keepakonf, creating
+// withConfig returns a setup function that seeds config files under
+// <root>/keepakonf, creating parent directories.
+func withConfig(files map[string]string) func(root string) {
+	return func(root string) {
+		writeConfig(root, files)
+	}
+}
+
+// writeConfig writes config files under <root>/keepakonf, creating
 // parent directories.
-func writeConfig(xdg string, files map[string]string) {
+func writeConfig(root string, files map[string]string) {
 	GinkgoHelper()
 
-	dir := filepath.Join(xdg, "keepakonf")
+	dir := filepath.Join(root, "keepakonf")
 	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
+
+	writeFiles(dir, files)
+}
+
+// seedHome writes live home files under <root>, creating parent
+// directories.
+func seedHome(root string, files map[string]string) {
+	GinkgoHelper()
+
+	writeFiles(root, files)
+}
+
+// writeFiles writes files under dir, creating parent directories.
+func writeFiles(dir string, files map[string]string) {
+	GinkgoHelper()
 
 	for name, content := range files {
 		path := filepath.Join(dir, name)

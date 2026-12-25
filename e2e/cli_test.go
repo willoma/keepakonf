@@ -49,7 +49,7 @@ var _ = Describe("In the CLI surface", func() {
 			// The bare run loads the config directory first, then checks
 			// every directive — an empty config conforms.
 			Expect(
-				runKeepakonfWithExitCode(0, map[string]string{"keepakonf.yaml": ""}),
+				runKeepakonfWithExitCode(0, withConfig(map[string]string{"keepakonf.yaml": ""})),
 			).To(HaveField("Out.Contents()", ContainSubstring("everything conforms")))
 		})
 	})
