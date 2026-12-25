@@ -1,0 +1,38 @@
+#!/bin/sh
+# Start an issue branch from an up-to-date main, cleaning merged branches.
+#
+# Usage: scripts/agents/start-issue <branch>
+set -eu
+
+usage() {
+	echo "usage: scripts/agents/start-issue <branch>" >&2
+	exit 1
+}
+
+[ "$#" -eq 1 ] || usage
+
+branch=$1
+
+case "$branch" in
+	''|main|master)
+		echo "start-issue: invalid branch name '$branch'" >&2
+		exit 1
+		;;
+esac
+
+cd "$(dirname "$0")/../.."
+
+if [ -n "$(git status --porcelain)" ]; then
+	echo "start-issue: working tree is not clean" >&2
+	exit 1
+fi
+
+if git show-ref --verify --quiet "refs/heads/$branch"; then
+	echo "start-issue: branch '$branch' already exists" >&2
+	exit 1
+fi
+
+git switch main
+git pull --ff-only
+scripts/agents/clean-branches
+git switch -c "$branch"

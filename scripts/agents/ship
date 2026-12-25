@@ -1,12 +1,12 @@
 #!/bin/sh
-# Ship the current branch: run the checks, commit all changes, push, and
-# open a PR — one command, one approval.
+# Ship the current issue branch: check, commit, push and open the PR —
+# one command, one approval.
 #
-# Usage: scripts/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>
+# Usage: scripts/agents/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>
 set -eu
 
 usage() {
-	echo "usage: scripts/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>" >&2
+	echo "usage: scripts/agents/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>" >&2
 	exit 1
 }
 
@@ -14,6 +14,11 @@ usage() {
 
 issue=$1
 title=$2
+
+[ -n "$title" ] || {
+	echo "ship: PR title must not be empty" >&2
+	exit 1
+}
 
 abspath() {
 	case "$1" in
@@ -25,7 +30,12 @@ abspath() {
 msg_file=$(abspath "$3")
 body_file=$(abspath "$4")
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
+
+if ! command -v gh >/dev/null 2>&1; then
+	echo "ship: gh not found" >&2
+	exit 1
+fi
 
 case "$issue" in
 	''|*[!0-9]*)
@@ -41,10 +51,8 @@ case "$branch" in
 		echo "ship: refusing to ship from '$branch'" >&2
 		exit 1
 		;;
-esac
-
-case "$branch" in
-	"${issue}-"*|*"/${issue}-"*) ;;
+	"${issue}-"*|*"/${issue}-"*)
+		;;
 	*)
 		echo "ship: branch '$branch' does not match issue #$issue" >&2
 		exit 1
@@ -71,10 +79,12 @@ if [ -z "$(git status --porcelain)" ]; then
 	exit 1
 fi
 
-make test
-make lint
+if gh pr view --json number >/dev/null 2>&1; then
+	echo "ship: a pull request already exists for branch '$branch'" >&2
+	exit 1
+fi
 
-git add -A
-git commit -F "$msg_file"
-git push -u origin HEAD
-gh pr create --title "$title" --body-file "$body_file"
+make check
+scripts/agents/commit "$msg_file"
+scripts/agents/push
+scripts/agents/pr open "$issue" "$title" "$body_file"

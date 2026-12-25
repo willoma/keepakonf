@@ -1,0 +1,42 @@
+#!/bin/sh
+# Delete local and remote branches whose PR has been merged, then prune.
+set -eu
+
+cd "$(dirname "$0")/../.."
+
+if ! command -v gh >/dev/null 2>&1; then
+	echo "clean-branches: gh not found" >&2
+	exit 1
+fi
+
+git fetch --prune
+
+current=$(git symbolic-ref --short HEAD)
+merged=$(gh pr list --state merged --limit 200 --json headRefName --jq '.[].headRefName')
+merged=$(printf '%s\n' "$merged" | sort -u)
+open=$(gh pr list --state open --limit 200 --json headRefName --jq '.[].headRefName')
+open=$(printf '%s\n' "$open" | sort -u)
+
+for branch in $merged; do
+	[ -n "$branch" ] || continue
+
+	case "$branch" in
+		main|master|"$current")
+			continue
+			;;
+	esac
+
+	if printf '%s\n' "$open" | grep -Fxq "$branch"; then
+		continue
+	fi
+
+	if git show-ref --verify --quiet "refs/heads/$branch"; then
+		echo "clean-branches: deleting local branch '$branch'"
+		git branch -D "$branch"
+	fi
+
+	if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+		echo "clean-branches: deleting remote branch '$branch'"
+		git push origin --delete "$branch"
+	fi
+done

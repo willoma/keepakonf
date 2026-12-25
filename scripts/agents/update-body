@@ -1,0 +1,48 @@
+#!/bin/sh
+# Replace an issue or pull request body from a file.
+#
+# Usage: scripts/agents/update-body <issue|pr> <number> <body-file>
+set -eu
+
+usage() {
+	echo "usage: scripts/agents/update-body <issue|pr> <number> <body-file>" >&2
+	exit 1
+}
+
+[ "$#" -eq 3 ] || usage
+
+kind=$1
+number=$2
+
+case "$kind" in
+	issue|pr)
+		;;
+	*)
+		usage
+		;;
+esac
+
+case "$number" in
+	''|*[!0-9]*)
+		echo "update-body: number must be numeric, got '$number'" >&2
+		exit 1
+		;;
+esac
+
+abspath() {
+	case "$1" in
+		/*) printf '%s\n' "$1" ;;
+		*) printf '%s/%s\n' "$PWD" "$1" ;;
+	esac
+}
+
+body=$(abspath "$3")
+
+cd "$(dirname "$0")/../.."
+
+[ -s "$body" ] || {
+	echo "update-body: body file is empty or missing: $body" >&2
+	exit 1
+}
+
+gh "$kind" edit "$number" --body-file "$body"

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Push the current branch. If an open PR for it is a draft, mark it
+# ready unless --keep-draft is given.
+#
+# Usage: scripts/agents/push [--keep-draft]
+set -eu
+
+usage() {
+	echo "usage: scripts/agents/push [--keep-draft]" >&2
+	exit 1
+}
+
+keep_draft=0
+
+case "${1:-}" in
+	'')
+		;;
+	--keep-draft)
+		keep_draft=1
+		shift
+		;;
+	*)
+		usage
+		;;
+esac
+
+[ "$#" -eq 0 ] || usage
+
+cd "$(dirname "$0")/../.."
+
+git push -u origin HEAD
+
+if [ "$keep_draft" -eq 0 ] && command -v gh >/dev/null 2>&1; then
+	if is_draft=$(gh pr view --json isDraft --jq .isDraft 2>/dev/null); then
+		if [ "$is_draft" = true ]; then
+			gh pr ready
+		fi
+	fi
+fi
