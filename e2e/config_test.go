@@ -22,7 +22,7 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when keepakonf.yaml is missing", func() {
 		It("fails, naming the missing file", func() {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{"a.yaml": "[]\n"})),
+				runKeepakonfWithExitCode(2, withConfig("a.yaml", "[]\n")),
 			).To(HaveField("Err.Contents()", ContainSubstring("keepakonf.yaml")))
 		})
 	})
@@ -30,10 +30,7 @@ var _ = Describe("Loading the configuration", func() {
 	DescribeTable("when a config file is malformed",
 		func(name, content, expected string) {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{
-					"keepakonf.yaml": "",
-					name:             content,
-				})),
+				runKeepakonfWithExitCode(2, withConfig("keepakonf.yaml", "", name, content)),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
 		Entry("rejects a group file using .yml", "base.yml", "[]\n", "rename"),
@@ -53,11 +50,11 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when a subdirectory holds payload files", func() {
 		It("ignores the payload", func() {
 			Expect(
-				runKeepakonfWithExitCode(0, withConfig(map[string]string{
-					"keepakonf.yaml":    "",
-					"base.yaml":         "[]\n",
-					"files/payload.txt": "x\n",
-				})),
+				runKeepakonfWithExitCode(0, withConfig(
+					"keepakonf.yaml", "",
+					"base.yaml", "[]\n",
+					"files/payload.txt", "x\n",
+				)),
 			).To(HaveField("Out.Contents()", ContainSubstring("everything conforms")))
 		})
 	})
@@ -65,10 +62,10 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when a group depends on an unknown group", func() {
 		It("fails, naming the dependency", func() {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{
-					"keepakonf.yaml": "",
-					"a.yaml":         "depends: nope\ndirectives: []\n",
-				})),
+				runKeepakonfWithExitCode(2, withConfig(
+					"keepakonf.yaml", "",
+					"a.yaml", "depends: nope\ndirectives: []\n",
+				)),
 			).To(HaveField("Err.Contents()", ContainSubstring("unknown dependency 'nope'")))
 		})
 	})
@@ -76,11 +73,11 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when groups depend cyclically", func() {
 		It("fails, naming the cycle", func() {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{
-					"keepakonf.yaml": "",
-					"a.yaml":         "depends: b\n",
-					"b.yaml":         "depends: a\n",
-				})),
+				runKeepakonfWithExitCode(2, withConfig(
+					"keepakonf.yaml", "",
+					"a.yaml", "depends: b\n",
+					"b.yaml", "depends: a\n",
+				)),
 			).To(HaveField("Err.Contents()", ContainSubstring("cycle")))
 		})
 	})
@@ -88,10 +85,10 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when a directive is malformed", func() {
 		It("names the path, group and index", func() {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{
-					"keepakonf.yaml": "",
-					"base.yaml":      "- type: file\n  path: .x\n  content: hi\n- type: bogus\n",
-				})),
+				runKeepakonfWithExitCode(2, withConfig(
+					"keepakonf.yaml", "",
+					"base.yaml", "- type: file\n  path: .x\n  content: hi\n- type: bogus\n",
+				)),
 			).To(HaveField("Err.Contents()", And(
 				ContainSubstring("base.yaml"),
 				ContainSubstring("group 'base'"),
@@ -103,11 +100,11 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when a file directive is malformed", func() {
 		It("names the path, group, index and offending argument", func() {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{
-					"keepakonf.yaml": "",
-					"base.yaml": fileGroup(".x", "hi") +
+				runKeepakonfWithExitCode(2, withConfig(
+					"keepakonf.yaml", "",
+					"base.yaml", fileGroup(".x", "hi")+
 						"- type: file\n  path: .y\n  content: yo\n  format: 'ini'\n",
-				})),
+				)),
 			).To(HaveField("Err.Contents()", And(
 				ContainSubstring("base.yaml"),
 				ContainSubstring("group 'base'"),
@@ -119,10 +116,10 @@ var _ = Describe("Loading the configuration", func() {
 		DescribeTable("when a file path is invalid",
 			func(path, expected string) {
 				Expect(
-					runKeepakonfWithExitCode(2, withConfig(map[string]string{
-						"keepakonf.yaml": "",
-						"a.yaml":         fileGroup(path, "x"),
-					})),
+					runKeepakonfWithExitCode(2, withConfig(
+						"keepakonf.yaml", "",
+						"a.yaml", fileGroup(path, "x"),
+					)),
 				).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 			},
 			Entry("rejects a path escaping home", "../elsewhere", "escapes"),
@@ -132,10 +129,10 @@ var _ = Describe("Loading the configuration", func() {
 		DescribeTable("when a required file argument is missing",
 			func(directives string) {
 				Expect(
-					runKeepakonfWithExitCode(2, withConfig(map[string]string{
-						"keepakonf.yaml": "",
-						"a.yaml":         directives,
-					})),
+					runKeepakonfWithExitCode(2, withConfig(
+						"keepakonf.yaml", "",
+						"a.yaml", directives,
+					)),
 				).To(HaveField("Err.Contents()", ContainSubstring("requires")))
 			},
 			Entry("requires 'content'", "- type: file\n  path: .x\n"),
@@ -146,7 +143,7 @@ var _ = Describe("Loading the configuration", func() {
 	DescribeTable("when keepakonf.yaml is malformed",
 		func(content, expected string) {
 			Expect(
-				runKeepakonfWithExitCode(2, withConfig(map[string]string{"keepakonf.yaml": content})),
+				runKeepakonfWithExitCode(2, withConfig("keepakonf.yaml", content)),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
 		Entry("rejects a non-map document", "- x\n", "expected a YAML map"),
@@ -159,7 +156,7 @@ var _ = Describe("Loading the configuration", func() {
 		func(content, expected string) {
 			// The exit-0 assertion doubles as the "load succeeded" marker.
 			Expect(
-				runKeepakonfWithExitCode(0, withConfig(map[string]string{"keepakonf.yaml": content})),
+				runKeepakonfWithExitCode(0, withConfig("keepakonf.yaml", content)),
 			).To(HaveField("Err.Contents()", And(
 				ContainSubstring("keepakonf: warning:"),
 				ContainSubstring(expected),

@@ -43,40 +43,44 @@ func runKeepakonfWithExitCode(code int, setup func(root string), args ...string)
 }
 
 // withConfig returns a setup function that seeds config files under
-// <root>/keepakonf, creating parent directories.
-func withConfig(files map[string]string) func(root string) {
+// <root>/keepakonf, creating parent directories. files are name/content
+// pairs.
+func withConfig(files ...string) func(root string) {
 	return func(root string) {
-		writeConfig(root, files)
+		writeConfig(root, files...)
 	}
 }
 
 // writeConfig writes config files under <root>/keepakonf, creating
-// parent directories.
-func writeConfig(root string, files map[string]string) {
+// parent directories. files are name/content pairs.
+func writeConfig(root string, files ...string) {
 	GinkgoHelper()
 
 	dir := filepath.Join(root, "keepakonf")
 	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
 
-	writeFiles(dir, files)
+	writeFiles(dir, files...)
 }
 
 // seedHome writes live home files under <root>, creating parent
-// directories.
-func seedHome(root string, files map[string]string) {
+// directories. files are name/content pairs.
+func seedHome(root string, files ...string) {
 	GinkgoHelper()
 
-	writeFiles(root, files)
+	writeFiles(root, files...)
 }
 
 // writeFiles writes files under dir, creating parent directories.
-func writeFiles(dir string, files map[string]string) {
+// files are name/content pairs.
+func writeFiles(dir string, files ...string) {
 	GinkgoHelper()
 
-	for name, content := range files {
-		path := filepath.Join(dir, name)
+	Expect(len(files)%2).To(BeZero(), "files must be name/content pairs")
+
+	for i := 0; i < len(files); i += 2 {
+		path := filepath.Join(dir, files[i])
 		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
-		Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(files[i+1]), 0o644)).To(Succeed())
 	}
 }
 
