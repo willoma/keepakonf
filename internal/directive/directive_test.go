@@ -46,8 +46,8 @@ var _ = Describe("Parsing a directive", func() {
 			).To(And(
 				HaveField("Type", Equal("file")),
 				HaveField("When", BeNil()),
-				HaveField("File", And(
-					Not(BeNil()),
+				HaveField("Kind", And(
+					BeAssignableToTypeOf(&directive.File{}),
 					HaveField("Target", Equal(directive.HomeTarget{Rel: ".x"})),
 					HaveField("Content", Equal([]byte("hi"))),
 				)),
@@ -61,7 +61,7 @@ var _ = Describe("Parsing a directive", func() {
 			).To(And(
 				HaveField("When", Not(BeNil())),
 				HaveField("When.Kind", Equal(yaml.MappingNode)),
-				HaveField("File", Not(BeNil())),
+				HaveField("Kind", BeAssignableToTypeOf(&directive.File{})),
 			))
 		})
 	})
@@ -72,6 +72,22 @@ var _ = Describe("Parsing a directive", func() {
 				ContainSubstring("group 'g', directive #2:"),
 				ContainSubstring("'file' requires 'content'"),
 			)))
+		})
+	})
+
+	Context("when invoking check or apply", func() {
+		It("delegates check to the file kind", func() {
+			parsed, err := parseFile("path: x\ncontent: y\n")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Check(directive.Env{Home: "/home/willow"})).To(Equal(directive.Verdict{}))
+		})
+
+		It("delegates apply to the file kind", func() {
+			parsed, err := parseFile("path: x\ncontent: y\n")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Apply(directive.Env{Home: "/home/willow"})).To(MatchError(
+				ContainSubstring("not implemented in this version"),
+			))
 		})
 	})
 })

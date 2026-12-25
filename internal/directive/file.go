@@ -17,6 +17,18 @@ type File struct {
 	Content []byte
 }
 
+// Check checks the live system against the directive. The check engine
+// ticket implements it.
+func (*File) Check(_ Env) Verdict {
+	return Verdict{}
+}
+
+// Apply mutates the live system toward the directive. The apply engine
+// ticket implements it.
+func (*File) Apply(_ Env) error {
+	return fileErrorf("not implemented in this version")
+}
+
 // Target is where a `file` directive lands.
 type Target interface {
 	target()
@@ -49,7 +61,7 @@ var pendingArgs = []string{ //nolint:gochecknoglobals // read-only lookup table
 	"source", "mode", "user", "group",
 }
 
-// fileError is a malformed `file` directive argument.
+// fileError is a `file` directive failure.
 type fileError struct {
 	msg string
 }

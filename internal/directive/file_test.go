@@ -40,7 +40,7 @@ var _ = Describe("Parsing a file directive", func() {
 
 	DescribeTable("when content is a scalar",
 		func(y, expected string) {
-			Expect(parseFile(y)).To(HaveField("File.Content", Equal([]byte(expected))))
+			Expect(parseFile(y)).To(HaveField("Kind.Content", Equal([]byte(expected))))
 		},
 		Entry("keeps a string as-is", "path: x\ncontent: hi\n", "hi"),
 		Entry("renders an integer in its string form", "path: x\ncontent: 42\n", "42"),
@@ -61,7 +61,7 @@ var _ = Describe("Parsing a file directive", func() {
 		DescribeTable("when the path targets home",
 			func(path, expected string) {
 				Expect(parseFile("path: " + path + "\ncontent: x\n")).To(
-					HaveField("File.Target", Equal(directive.HomeTarget{Rel: expected})),
+					HaveField("Kind.Target", Equal(directive.HomeTarget{Rel: expected})),
 				)
 			},
 			Entry("resolves a plain relative path under home", ".config/x", ".config/x"),
@@ -93,7 +93,7 @@ var _ = Describe("Parsing a file directive", func() {
 
 		It("maps an absolute path to a system target", func() {
 			Expect(parseFile("path: /etc/fstab\ncontent: x\n")).To(
-				HaveField("File.Target", Equal(directive.SystemTarget{Path: "/etc/fstab"})),
+				HaveField("Kind.Target", Equal(directive.SystemTarget{Path: "/etc/fstab"})),
 			)
 		})
 
