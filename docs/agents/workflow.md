@@ -33,7 +33,7 @@ plan, or a question about it, is not approval.
   and pushing.
 - While a PR is open, any hold — whether "do not commit", "commit, do
   not push", or a PR-specific hold — means converting it to a draft
-  immediately (`gh pr convert-to-draft`); the merge button stays
+  immediately (`gh pr ready --undo`); the merge button stays
   disabled while changes are pending. Mark it ready (`gh pr ready`)
   only once the user approves the changes and they are pushed. A hold
   placed after a PR was marked ready converts it back to a draft. A
