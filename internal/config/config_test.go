@@ -102,12 +102,12 @@ var _ = Describe("LoadFrom", func() {
 				filepath.Join(dir, "keepakonf.yaml"), expected,
 			))
 		},
-		Entry("a list instead of a map", "- x\n", "expected a YAML map of tool settings"),
-		Entry("a non-string key", "1: x\n", "non-string key in keepakonf.yaml"),
-		Entry("invalid YAML", "a: [unclosed\n", "invalid YAML"),
-		Entry("multiple documents", "a: 1\n---\nb: 2\n", "invalid YAML"),
-		Entry("non-map defaults", "defaults: nope\n", "'defaults:' must be a map"),
-		Entry("non-string defaults key", "defaults: {1: x}\n", "non-string key in 'defaults:'"),
+		Entry("when it is a list instead of a map", "- x\n", "expected a YAML map of tool settings"),
+		Entry("when it has a non-string key", "1: x\n", "non-string key in keepakonf.yaml"),
+		Entry("when it holds invalid YAML", "a: [unclosed\n", "invalid YAML"),
+		Entry("when it holds multiple documents", "a: 1\n---\nb: 2\n", "invalid YAML"),
+		Entry("when defaults is not a map", "defaults: nope\n", "'defaults:' must be a map"),
+		Entry("when a defaults key is not a string", "defaults: {1: x}\n", "non-string key in 'defaults:'"),
 	)
 
 	DescribeTable("reserved names cannot be defaults",
@@ -120,12 +120,12 @@ var _ = Describe("LoadFrom", func() {
 				"'"+name+"' cannot be set as a default",
 			))
 		},
-		Entry("type", "type"),
-		Entry("when", "when"),
-		Entry("depends", "depends"),
-		Entry("description", "description"),
-		Entry("directives", "directives"),
-		Entry("defaults", "defaults"),
+		Entry("when 'type' is given", "type"),
+		Entry("when 'when' is given", "when"),
+		Entry("when 'depends' is given", "depends"),
+		Entry("when 'description' is given", "description"),
+		Entry("when 'directives' is given", "directives"),
+		Entry("when 'defaults' is given", "defaults"),
 	)
 
 	It("warns about unknown keepakonf.yaml keys but loads", func() {
@@ -152,8 +152,8 @@ var _ = Describe("LoadFrom", func() {
 			_, warnings := loadOK(dir)
 			Expect(warnings).NotTo(ContainSubstring("remote"))
 		},
-		Entry("a string", "remote: git@host:x\n"),
-		Entry("null", "remote:\n"),
+		Entry("when remote is a string", "remote: git@host:x\n"),
+		Entry("when remote is null", "remote:\n"),
 	)
 
 	DescribeTable("top-level file rules",
@@ -163,8 +163,8 @@ var _ = Describe("LoadFrom", func() {
 
 			Expect(load(dir)).Error().To(beLoadError(filepath.Join(dir, name), expected))
 		},
-		Entry(".yml extension", "base.yml", "rename 'base.yml'"),
-		Entry("non-YAML file", "notes.txt", "top level"),
+		Entry("when a file uses .yml", "base.yml", "rename 'base.yml'"),
+		Entry("when a file is not YAML", "notes.txt", "top level"),
 	)
 
 	It("ignores subdirectories — they are payload space", func() {
@@ -186,14 +186,14 @@ var _ = Describe("LoadFrom", func() {
 
 			Expect(load(dir)).Error().To(beLoadError(filepath.Join(dir, "a.yaml"), expected))
 		},
-		Entry("empty file", "", "expected a list of directives or a map"),
-		Entry("a scalar", "nope\n", "expected a list of directives or a map"),
-		Entry("a non-string key", "1: x\n", "non-string key in group file"),
-		Entry("non-string description", "description: 5\n", "'description' must be a string"),
-		Entry("non-list directives", "directives: nope\n", "'directives' must be a list"),
-		Entry("non-string depends entry", "depends: [5]\n", "'depends' entries must be group names (strings)"),
-		Entry("invalid YAML", "- [unclosed\n", "invalid YAML"),
-		Entry("reserved default name", "type: file\n", "cannot be set as a default"),
+		Entry("when it is empty", "", "expected a list of directives or a map"),
+		Entry("when it is a scalar", "nope\n", "expected a list of directives or a map"),
+		Entry("when it has a non-string key", "1: x\n", "non-string key in group file"),
+		Entry("when description is not a string", "description: 5\n", "'description' must be a string"),
+		Entry("when directives is not a list", "directives: nope\n", "'directives' must be a list"),
+		Entry("when a depends entry is not a string", "depends: [5]\n", "'depends' entries must be group names (strings)"),
+		Entry("when it holds invalid YAML", "- [unclosed\n", "invalid YAML"),
+		Entry("when a default uses a reserved name", "type: file\n", "cannot be set as a default"),
 	)
 
 	It("parses a bare directive list", func() {
@@ -249,10 +249,10 @@ var _ = Describe("LoadFrom", func() {
 				)),
 			)))
 		},
-		Entry("a single string", "depends: base\n", []string{"base"}),
-		Entry("a list", "depends: [base]\n", []string{"base"}),
-		Entry("null", "depends:\n", nil),
-		Entry("absent", "[]\n", nil),
+		Entry("when given a single string", "depends: base\n", []string{"base"}),
+		Entry("when given a list", "depends: [base]\n", []string{"base"}),
+		Entry("when null", "depends:\n", nil),
+		Entry("when absent", "[]\n", nil),
 	)
 
 	It("orders groups by depends with an alphabetical tiebreak", func() {

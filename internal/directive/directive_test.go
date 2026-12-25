@@ -28,13 +28,13 @@ var _ = Describe("Parse", func() {
 				ContainSubstring(expected),
 			)))
 		},
-		Entry("non-map directive", "- nope\n", "expected a map"),
-		Entry("missing type", "path: x\ncontent: y\n", "missing required 'type'"),
-		Entry("non-string type", "type: 5\n", "'type' must be a string"),
-		Entry("non-string key", "type: file\n1: x\n", "non-string key"),
-		Entry("reserved type package", "type: package\n", "type 'package' is not implemented in this version"),
-		Entry("reserved type dconf", "type: dconf\n", "type 'dconf' is not implemented in this version"),
-		Entry("unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
+		Entry("when the directive is not a map", "- nope\n", "expected a map"),
+		Entry("when type is missing", "path: x\ncontent: y\n", "missing required 'type'"),
+		Entry("when type is not a string", "type: 5\n", "'type' must be a string"),
+		Entry("when a key is not a string", "type: file\n1: x\n", "non-string key"),
+		Entry("when the type is reserved 'package'", "type: package\n", "type 'package' is not implemented in this version"),
+		Entry("when the type is reserved 'dconf'", "type: dconf\n", "type 'dconf' is not implemented in this version"),
+		Entry("when the type is unknown", "type: bogus\n", "unknown directive type 'bogus'"),
 	)
 
 	It("keeps the type and collects the remaining args", func() {

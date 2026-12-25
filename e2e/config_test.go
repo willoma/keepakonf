@@ -32,18 +32,18 @@ var _ = Describe("config loading", func() {
 				}),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
-		Entry(".yml extension", "base.yml", "[]\n", "rename"),
-		Entry("non-YAML top-level file", "notes.txt", "hi\n", "top level"),
-		Entry("invalid YAML in a group", "a.yaml", "- [unclosed\n", "invalid YAML"),
-		Entry("directives must be a list", "a.yaml", "directives: nope\n", "'directives' must be a list"),
-		Entry("non-map directive", "a.yaml", "- just a string\n", "expected a map"),
-		Entry("directive without type", "a.yaml", "- path: .x\n  content: hi\n", "missing required 'type'"),
-		Entry("reserved type package", "a.yaml", "- type: package\n", "not implemented"),
-		Entry("reserved type dconf", "a.yaml", "- type: dconf\n", "not implemented"),
-		Entry("unknown directive type", "a.yaml", "- type: bogus\n", "unknown directive type 'bogus'"),
-		Entry("scalar group file", "a.yaml", "nope\n", "expected a list of directives or a map"),
-		Entry("non-string group key", "a.yaml", "1: x\n", "non-string key"),
-		Entry("reserved group default", "a.yaml", "type: file\n", "reserved"),
+		Entry("when a group file uses .yml", "base.yml", "[]\n", "rename"),
+		Entry("when a top-level file is not YAML", "notes.txt", "hi\n", "top level"),
+		Entry("when a group file holds invalid YAML", "a.yaml", "- [unclosed\n", "invalid YAML"),
+		Entry("when directives is not a list", "a.yaml", "directives: nope\n", "'directives' must be a list"),
+		Entry("when a directive is not a map", "a.yaml", "- just a string\n", "expected a map"),
+		Entry("when a directive lacks type", "a.yaml", "- path: .x\n  content: hi\n", "missing required 'type'"),
+		Entry("when a directive uses reserved type 'package'", "a.yaml", "- type: package\n", "not implemented"),
+		Entry("when a directive uses reserved type 'dconf'", "a.yaml", "- type: dconf\n", "not implemented"),
+		Entry("when a directive type is unknown", "a.yaml", "- type: bogus\n", "unknown directive type 'bogus'"),
+		Entry("when a group file is a scalar", "a.yaml", "nope\n", "expected a list of directives or a map"),
+		Entry("when a group file has a non-string key", "a.yaml", "1: x\n", "non-string key"),
+		Entry("when a group file sets a reserved default", "a.yaml", "type: file\n", "reserved"),
 	)
 
 	It("ignores subdirectory payloads", func() {
@@ -94,10 +94,10 @@ var _ = Describe("config loading", func() {
 				runKeepakonfWithExitCode(2, map[string]string{"keepakonf.yaml": content}),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
-		Entry("non-map keepakonf.yaml", "- x\n", "expected a YAML map"),
-		Entry("non-map defaults", "defaults: nope\n", "'defaults:' must be a map"),
-		Entry("reserved default", "defaults: {type: file}\n", "reserved"),
-		Entry("invalid YAML", "a: [unclosed\n", "invalid YAML"),
+		Entry("when keepakonf.yaml is not a map", "- x\n", "expected a YAML map"),
+		Entry("when defaults is not a map", "defaults: nope\n", "'defaults:' must be a map"),
+		Entry("when a default uses a reserved name", "defaults: {type: file}\n", "reserved"),
+		Entry("when keepakonf.yaml holds invalid YAML", "a: [unclosed\n", "invalid YAML"),
 	)
 
 	DescribeTable("warnings load anyway",
@@ -111,8 +111,8 @@ var _ = Describe("config loading", func() {
 				ContainSubstring("not implemented"),
 			)))
 		},
-		Entry("unknown key", "future_key: 1\n", "unknown key 'future_key'"),
-		Entry("non-string remote", "remote: 5\n", "'remote' should be a string"),
-		Entry("newer version stamp", "version: '99.0.0'\n", "99.0.0"),
+		Entry("when keepakonf.yaml has an unknown key", "future_key: 1\n", "unknown key 'future_key'"),
+		Entry("when remote is not a string", "remote: 5\n", "'remote' should be a string"),
+		Entry("when the version stamp is newer", "version: '99.0.0'\n", "99.0.0"),
 	)
 })

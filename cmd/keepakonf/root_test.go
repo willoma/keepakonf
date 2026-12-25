@@ -66,9 +66,9 @@ var _ = Describe("the command tree", func() {
 				ContainSubstring("none of the others can be"),
 			)))
 		},
-		Entry("apply vs no-apply", "apply no-apply", "-a", "-n"),
-		Entry("verbose vs quiet", "verbose quiet", "-v", "-q"),
-		Entry("verbose vs quiet on a subcommand", "verbose quiet", "init", "-v", "-q"),
+		Entry("when apply and no-apply are both passed", "apply no-apply", "-a", "-n"),
+		Entry("when verbose and quiet are both passed", "verbose quiet", "-v", "-q"),
+		Entry("when verbose and quiet are both passed to a subcommand", "verbose quiet", "init", "-v", "-q"),
 	)
 
 	DescribeTable("rejects run flags combined with a subcommand",
@@ -78,10 +78,10 @@ var _ = Describe("the command tree", func() {
 				HaveField("GetSpecifiedName()", Equal(name)),
 			))
 		},
-		Entry("-a init", "a", "-a", "init"),
-		Entry("-n context", "n", "-n", "context"),
-		Entry("-g desktop sync", "g", "-g", "desktop", "sync"),
-		Entry("init -a", "a", "init", "-a"),
+		Entry("when -a precedes the subcommand", "a", "-a", "init"),
+		Entry("when -n precedes the subcommand", "n", "-n", "context"),
+		Entry("when -g precedes the subcommand", "g", "-g", "desktop", "sync"),
+		Entry("when -a trails the subcommand", "a", "init", "-a"),
 	)
 
 	It("rejects positional args on the bare run", func() {

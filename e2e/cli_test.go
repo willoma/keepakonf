@@ -31,13 +31,13 @@ var _ = Describe("the CLI surface", func() {
 				runKeepakonfWithExitCode(2, nil, args...),
 			).To(HaveField("Err.Contents()", ContainSubstring("not implemented")))
 		},
-		Entry("init", "init"),
-		Entry("init with a URL", "init", "https://example.com/cfg.git"),
-		Entry("sync", "sync"),
-		Entry("sync with a URL", "sync", "https://example.com/cfg.git"),
-		Entry("passwordless", "passwordless"),
-		Entry("passwordless enable", "passwordless", "enable"),
-		Entry("the hidden helper flag", "--system-helper"),
+		Entry("for init", "init"),
+		Entry("for init with a URL", "init", "https://example.com/cfg.git"),
+		Entry("for sync", "sync"),
+		Entry("for sync with a URL", "sync", "https://example.com/cfg.git"),
+		Entry("for passwordless", "passwordless"),
+		Entry("for passwordless enable", "passwordless", "enable"),
+		Entry("for the hidden helper flag", "--system-helper"),
 	)
 
 	It("reaches the check/apply stub past a valid config", func() {
@@ -54,14 +54,14 @@ var _ = Describe("the CLI surface", func() {
 				runKeepakonfWithExitCode(2, nil, args...),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
-		Entry("-a -n", "flags in the group [apply no-apply]", "-a", "-n"),
-		Entry("-v -q", "flags in the group [verbose quiet]", "-v", "-q"),
-		Entry("-a init", "unknown shorthand flag: 'a'", "-a", "init"),
-		Entry("-n context", "unknown shorthand flag: 'n'", "-n", "context"),
-		Entry("-g desktop sync", "unknown shorthand flag: 'g'", "-g", "desktop", "sync"),
-		Entry("init -a", "unknown shorthand flag: 'a'", "init", "-a"),
-		Entry("a positional group name", `unknown command "desktop"`, "desktop"),
-		Entry("passwordless with a bogus action", `invalid argument "bogus"`, "passwordless", "bogus"),
+		Entry("when apply and no-apply are both passed", "flags in the group [apply no-apply]", "-a", "-n"),
+		Entry("when verbose and quiet are both passed", "flags in the group [verbose quiet]", "-v", "-q"),
+		Entry("when -a precedes a subcommand", "unknown shorthand flag: 'a'", "-a", "init"),
+		Entry("when -n precedes a subcommand", "unknown shorthand flag: 'n'", "-n", "context"),
+		Entry("when -g precedes a subcommand", "unknown shorthand flag: 'g'", "-g", "desktop", "sync"),
+		Entry("when -a trails a subcommand", "unknown shorthand flag: 'a'", "init", "-a"),
+		Entry("when a positional group name is passed", `unknown command "desktop"`, "desktop"),
+		Entry("when passwordless gets a bogus action", `invalid argument "bogus"`, "passwordless", "bogus"),
 	)
 
 	DescribeTable("keeps verbosity global",
@@ -70,8 +70,8 @@ var _ = Describe("the CLI surface", func() {
 				runKeepakonfWithExitCode(2, nil, args...),
 			).To(HaveField("Err.Contents()", ContainSubstring("not implemented")))
 		},
-		Entry("before the subcommand", "-v", "init"),
-		Entry("after the subcommand", "init", "-v"),
+		Entry("when -v precedes the subcommand", "-v", "init"),
+		Entry("when -v trails the subcommand", "init", "-v"),
 	)
 
 	It("rejects -a/-n/-g combined with a subcommand", func() {
