@@ -9,6 +9,79 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+type (
+	// Env is the context a directive's kind needs to check or apply it.
+	// Fields grow with the tickets that need them.
+	Env struct {
+		// Home is the target user's home directory.
+		Home string
+	}
+
+	// Kind is a directive's type-specific payload.
+	Kind interface {
+		Check(env Env) Verdict
+		Apply(env Env) error
+		// Describe returns the one-line identity for reports — what the
+		// directive manages.
+		Describe(env Env) string
+	}
+
+	// kindBuilder parses a directive type's arguments into its Kind.
+	kindBuilder func(args map[string]*yaml.Node) (Kind, error)
+
+	// Verdict is the outcome of checking one directive against the live
+	// system. The unexported verdict method seals the set to this package;
+	// String renders the verdict's side of a report line, and Conforming
+	// reports whether the verdict counts as conforming.
+	Verdict interface {
+		fmt.Stringer
+		// Conforming reports whether the verdict counts as conforming —
+		// `when`-skipped directives count.
+		Conforming() bool
+		verdict()
+	}
+
+	// Conforms reports that the live system already matches the expected
+	// configuration.
+	Conforms struct{}
+
+	// Drifted reports that the live system differs — Summary says how.
+	Drifted struct {
+		// Summary is the one-line description for the report.
+		Summary string
+		// Live is the live content as read at check time, for `-v` diffs;
+		// nil when the target is absent or not textual.
+		Live *string
+		// Expected is the expected content, for `-v` diffs.
+		Expected *string
+	}
+
+	// Failed reports that the live state couldn't be determined — not
+	// drift; never aborts the survey.
+	Failed struct {
+		Message string
+	}
+
+	// Skipped reports that a `when` condition excluded the directive —
+	// never checked, never applied, never counted.
+	Skipped struct{}
+
+	// Directive is a parsed directive — the unit of the expected
+	// configuration. The `type` key discriminates; the embedded Kind carries
+	// the parsed payload and promotes its Check/Apply/Describe behavior.
+	// Envelope keys like `when` live on the directive itself, never inside
+	// the kind.
+	Directive struct {
+		// Kind is the parsed type-specific payload.
+		Kind
+
+		// When is the raw envelope condition — parsed by the when ticket.
+		When *yaml.Node
+		// Type discriminates the kind.
+		Type string
+	}
+)
+
 // Static directive errors — wrapped with context where a message needs
 // the group, directive index or offending value.
 var (
@@ -17,47 +90,12 @@ var (
 	errNonStringKey  = errors.New("non-string key")
 	errTypeNotString = errors.New("'type' must be a string")
 	errUnknownType   = errors.New("unknown directive type")
+
+	// kindBuilders maps a directive type to its argument parser.
+	kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-only registry
+		"file": buildFile,
+	}
 )
-
-// Env is the context a directive's kind needs to check or apply it.
-// Fields grow with the tickets that need them.
-type Env struct {
-	// Home is the target user's home directory.
-	Home string
-}
-
-// Kind is a directive's type-specific payload.
-type Kind interface {
-	Check(env Env) Verdict
-	Apply(env Env) error
-	// Describe returns the one-line identity for reports — what the
-	// directive manages.
-	Describe(env Env) string
-}
-
-// kindBuilder parses a directive type's arguments into its Kind.
-type kindBuilder func(args map[string]*yaml.Node) (Kind, error)
-
-// kindBuilders maps a directive type to its argument parser.
-var kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-only registry
-	"file": buildFile,
-}
-
-// Verdict is the outcome of checking one directive against the live
-// system. The unexported verdict method seals the set to this package;
-// String renders the verdict's side of a report line, and Conforming
-// reports whether the verdict counts as conforming.
-type Verdict interface {
-	fmt.Stringer
-	// Conforming reports whether the verdict counts as conforming —
-	// `when`-skipped directives count.
-	Conforming() bool
-	verdict()
-}
-
-// Conforms reports that the live system already matches the expected
-// configuration.
-type Conforms struct{}
 
 func (Conforms) String() string { return "conforms" }
 
@@ -66,29 +104,12 @@ func (Conforms) Conforming() bool { return true }
 
 func (Conforms) verdict() {}
 
-// Drifted reports that the live system differs — Summary says how.
-type Drifted struct {
-	// Summary is the one-line description for the report.
-	Summary string
-	// Live is the live content as read at check time, for `-v` diffs;
-	// nil when the target is absent or not textual.
-	Live *string
-	// Expected is the expected content, for `-v` diffs.
-	Expected *string
-}
-
 func (drift Drifted) String() string { return drift.Summary }
 
 // Conforming reports that drift doesn't conform.
 func (Drifted) Conforming() bool { return false }
 
 func (Drifted) verdict() {}
-
-// Failed reports that the live state couldn't be determined — not
-// drift; never aborts the survey.
-type Failed struct {
-	Message string
-}
 
 func (failure Failed) String() string { return "error: " + failure.Message }
 
@@ -97,31 +118,12 @@ func (Failed) Conforming() bool { return false }
 
 func (Failed) verdict() {}
 
-// Skipped reports that a `when` condition excluded the directive —
-// never checked, never applied, never counted.
-type Skipped struct{}
-
 func (Skipped) String() string { return "skipped" }
 
 // Conforming reports that a skipped directive counts as conforming.
 func (Skipped) Conforming() bool { return true }
 
 func (Skipped) verdict() {}
-
-// Directive is a parsed directive — the unit of the expected
-// configuration. The `type` key discriminates; the embedded Kind carries
-// the parsed payload and promotes its Check/Apply/Describe behavior.
-// Envelope keys like `when` live on the directive itself, never inside
-// the kind.
-type Directive struct {
-	// Kind is the parsed type-specific payload.
-	Kind
-
-	// When is the raw envelope condition — parsed by the when ticket.
-	When *yaml.Node
-	// Type discriminates the kind.
-	Type string
-}
 
 // parseErrorf locates a malformed directive — group name and list index —
 // to build self-explanatory error messages; config adds the path prefix.

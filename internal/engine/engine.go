@@ -10,21 +10,23 @@ import (
 	"github.com/willoma/keepakonf/internal/directive"
 )
 
-// DirectiveOutcome is one directive's checked outcome — position-aligned
-// with its group's directives.
-type DirectiveOutcome struct {
-	// Label is the one-line identity of the directive — the managed
-	// path for `file`.
-	Label string
-	// Verdict is what the check found.
-	Verdict directive.Verdict
-}
+type (
+	// DirectiveOutcome is one directive's checked outcome — position-aligned
+	// with its group's directives.
+	DirectiveOutcome struct {
+		// Label is the one-line identity of the directive — the managed
+		// path for `file`.
+		Label string
+		// Verdict is what the check found.
+		Verdict directive.Verdict
+	}
 
-// GroupOutcome is a group's outcomes, in the config's run order.
-type GroupOutcome struct {
-	Name     string
-	Outcomes []DirectiveOutcome
-}
+	// GroupOutcome is a group's outcomes, in the config's run order.
+	GroupOutcome struct {
+		Name     string
+		Outcomes []DirectiveOutcome
+	}
+)
 
 // Check checks every directive in every group — errors never abort the
 // survey.

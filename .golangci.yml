@@ -31,6 +31,10 @@ linters:
     - zerologlint # we do not use zerolog
 
   settings:
+    decorder:
+      disable-dec-order-check: false
+      disable-init-func-first-check: false
+      disable-dec-num-check: false
     errcheck:
       check-blank: true
       check-type-assertions: true

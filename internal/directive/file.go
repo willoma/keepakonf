@@ -11,6 +11,35 @@ import (
 	"github.com/willoma/keepakonf/internal/fsops"
 )
 
+type (
+	// File is a parsed `type: file` directive.
+	File struct {
+		// Target is where the managed file lands.
+		Target Target
+		// Content is the verbatim content to place.
+		Content []byte
+	}
+
+	// Target is where a `file` directive lands.
+	Target interface {
+		// abs returns the absolute managed path under home.
+		abs(home string) string
+	}
+
+	// HomeTarget is a path under the target user's home — user scope.
+	HomeTarget struct {
+		// Rel is the cleaned path relative to home.
+		Rel string
+	}
+
+	// SystemTarget is an absolute path — system scope. Check and apply run
+	// locally until the elevation tickets route them through the helper.
+	SystemTarget struct {
+		// Path is the absolute managed path.
+		Path string
+	}
+)
+
 // Static file-directive errors.
 var (
 	errContentRequired  = errors.New("'file' requires 'content'")
@@ -18,14 +47,6 @@ var (
 	errPathRequired     = errors.New("'file' requires 'path'")
 	errPathNotString    = errors.New("'path' must be a string")
 )
-
-// File is a parsed `type: file` directive.
-type File struct {
-	// Target is where the managed file lands.
-	Target Target
-	// Content is the verbatim content to place.
-	Content []byte
-}
 
 // Check checks existence plus byte-exact content at the managed path.
 // System targets are checked locally until the elevation tickets route
@@ -109,27 +130,8 @@ func (file *File) parseContent(args map[string]*yaml.Node) error {
 	return nil
 }
 
-// Target is where a `file` directive lands.
-type Target interface {
-	// abs returns the absolute managed path under home.
-	abs(home string) string
-}
-
-// HomeTarget is a path under the target user's home — user scope.
-type HomeTarget struct {
-	// Rel is the cleaned path relative to home.
-	Rel string
-}
-
 func (target HomeTarget) abs(home string) string {
 	return filepath.Join(home, target.Rel)
-}
-
-// SystemTarget is an absolute path — system scope. Check and apply run
-// locally until the elevation tickets route them through the helper.
-type SystemTarget struct {
-	// Path is the absolute managed path.
-	Path string
 }
 
 func (target SystemTarget) abs(string) string {

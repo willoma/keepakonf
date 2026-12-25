@@ -6,6 +6,15 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// Scope is one default-argument scope — a labeled map of raw YAML values.
+// Consumption is tracked by the cascade ticket: until then a scope is a
+// store, and nothing is warned about.
+type Scope struct {
+	// Site is where these defaults were declared — for later warnings.
+	site   string
+	values map[string]*yaml.Node
+}
+
 // Names that cannot be set as defaults — envelope and group-reserved keys.
 var reservedScopeKeys = []string{ //nolint:gochecknoglobals // read-only lookup table
 	"type",
@@ -14,15 +23,6 @@ var reservedScopeKeys = []string{ //nolint:gochecknoglobals // read-only lookup 
 	"description",
 	"directives",
 	"defaults",
-}
-
-// Scope is one default-argument scope — a labeled map of raw YAML values.
-// Consumption is tracked by the cascade ticket: until then a scope is a
-// store, and nothing is warned about.
-type Scope struct {
-	// Site is where these defaults were declared — for later warnings.
-	site   string
-	values map[string]*yaml.Node
 }
 
 func newScope(site string) *Scope {

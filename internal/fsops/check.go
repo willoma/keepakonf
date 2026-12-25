@@ -11,8 +11,23 @@ import (
 	"os"
 )
 
-// Status classifies a target check outcome.
-type Status int
+type (
+	// Status classifies a target check outcome.
+	Status int
+
+	// Result is the outcome of checking one target.
+	Result struct {
+		// Status classifies the outcome.
+		Status Status
+		// Summary describes the drift or the failure, depending on Status.
+		Summary string
+		// Live is the live content as read at check time, for `-v` diffs;
+		// nil when the target is absent or not textual.
+		Live *string
+		// Expected is the expected content, for `-v` diffs.
+		Expected *string
+	}
+)
 
 const (
 	// Conforms means the live state matches the expected one.
@@ -22,19 +37,6 @@ const (
 	// Failed means the live state couldn't be determined — not drift.
 	Failed
 )
-
-// Result is the outcome of checking one target.
-type Result struct {
-	// Status classifies the outcome.
-	Status Status
-	// Summary describes the drift or the failure, depending on Status.
-	Summary string
-	// Live is the live content as read at check time, for `-v` diffs;
-	// nil when the target is absent or not textual.
-	Live *string
-	// Expected is the expected content, for `-v` diffs.
-	Expected *string
-}
 
 // CheckTarget checks existence plus byte-exact content at target —
 // ownership is unchecked. A symlink at target is drift naming its

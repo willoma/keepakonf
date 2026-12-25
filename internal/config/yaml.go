@@ -10,10 +10,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-var errMultipleDocs = errors.New("invalid YAML: expected a single document")
-
 // The node tag of a plain string scalar — a map key must be one.
 const tagString = "!!str"
+
+var errMultipleDocs = errors.New("invalid YAML: expected a single document")
 
 // parseYAML decodes a single-document YAML file into its root node — a
 // null node for an empty file. Multi-document input is an error:

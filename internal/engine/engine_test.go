@@ -19,6 +19,128 @@ type stubKind struct {
 	verdict directive.Verdict
 }
 
+var (
+	_ = Describe("Checking groups", func() {
+		It("checks every directive in every group, in run order", func() {
+			groups := []*config.Group{
+				{Name: "first", Directives: []*directive.Directive{
+					stubDirective("a", directive.Conforms{}),
+					stubDirective("b", directive.Drifted{Summary: "missing"}),
+				}},
+				{Name: "second", Directives: []*directive.Directive{
+					stubDirective("c", directive.Failed{Message: "boom"}),
+				}},
+			}
+
+			Expect(engine.Check(groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
+				{Name: "first", Outcomes: []engine.DirectiveOutcome{
+					{Label: "a", Verdict: directive.Conforms{}},
+					{Label: "b", Verdict: directive.Drifted{Summary: "missing"}},
+				}},
+				{Name: "second", Outcomes: []engine.DirectiveOutcome{
+					{Label: "c", Verdict: directive.Failed{Message: "boom"}},
+				}},
+			}))
+		})
+
+		It("checks a real file directive against home", func() {
+			home := GinkgoT().TempDir()
+			Expect(os.WriteFile(filepath.Join(home, ".ok"), []byte("hi"), 0o644)).To(Succeed())
+
+			groups := []*config.Group{{
+				Name: "g",
+				Directives: []*directive.Directive{
+					{Type: "file", Kind: &directive.File{
+						Target:  directive.HomeTarget{Rel: ".ok"},
+						Content: []byte("hi"),
+					}},
+					{Type: "file", Kind: &directive.File{
+						Target:  directive.HomeTarget{Rel: ".missing"},
+						Content: []byte("hi"),
+					}},
+				},
+			}}
+
+			outcomes := engine.Check(groups, directive.Env{Home: home})
+			Expect(outcomes).To(HaveLen(1))
+			Expect(outcomes[0].Outcomes).To(HaveLen(2))
+			Expect(outcomes[0].Outcomes[0]).To(And(
+				HaveField("Label", Equal(filepath.Join(home, ".ok"))),
+				HaveField("Verdict", Equal(directive.Conforms{})),
+			))
+			Expect(outcomes[0].Outcomes[1]).To(And(
+				HaveField("Label", Equal(filepath.Join(home, ".missing"))),
+				HaveField("Verdict", BeAssignableToTypeOf(directive.Drifted{})),
+			))
+		})
+	})
+
+	_ = Describe("Reporting conformance", func() {
+		DescribeTable("when checking AllConform",
+			func(verdict directive.Verdict, expected bool) {
+				outcomes := []engine.GroupOutcome{{
+					Name:     "g",
+					Outcomes: []engine.DirectiveOutcome{{Label: "x", Verdict: verdict}},
+				}}
+				Expect(engine.AllConform(outcomes)).To(Equal(expected))
+			},
+			Entry("counts Conforms", directive.Conforms{}, true),
+			Entry("counts Skipped", directive.Skipped{}, true),
+			Entry("rejects Drifted", directive.Drifted{Summary: "missing"}, false),
+			Entry("rejects Failed", directive.Failed{Message: "boom"}, false),
+		)
+
+		It("conforms when there are no groups", func() {
+			Expect(engine.AllConform(nil)).To(BeTrue())
+		})
+	})
+
+	_ = Describe("Printing the report", func() {
+		It("groups non-conforming directives under their group name in run order", func() {
+			outcomes := []engine.GroupOutcome{
+				{Name: "a", Outcomes: []engine.DirectiveOutcome{
+					{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
+					{Label: "/home/.y", Verdict: directive.Failed{Message: "/home/.y is a directory"}},
+				}},
+				{Name: "b", Outcomes: []engine.DirectiveOutcome{
+					{Label: "/home/.z", Verdict: directive.Drifted{Summary: "content differs"}},
+				}},
+			}
+
+			report := &bytes.Buffer{}
+
+			engine.PrintReport(report, outcomes)
+
+			Expect(report.String()).To(Equal(
+				"a:\n" +
+					"  /home/.x: missing\n" +
+					"  /home/.y: error: /home/.y is a directory\n" +
+					"b:\n" +
+					"  /home/.z: content differs\n",
+			))
+		})
+
+		It("hides conforming directives and groups", func() {
+			outcomes := []engine.GroupOutcome{
+				{Name: "hidden", Outcomes: []engine.DirectiveOutcome{
+					{Label: "/home/.ok", Verdict: directive.Conforms{}},
+					{Label: "/home/.skipped", Verdict: directive.Skipped{}},
+				}},
+				{Name: "shown", Outcomes: []engine.DirectiveOutcome{
+					{Label: "/home/.ok", Verdict: directive.Conforms{}},
+					{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
+				}},
+			}
+
+			report := &bytes.Buffer{}
+
+			engine.PrintReport(report, outcomes)
+
+			Expect(report.String()).To(Equal("shown:\n  /home/.x: missing\n"))
+		})
+	})
+)
+
 func (kind stubKind) Check(directive.Env) directive.Verdict { return kind.verdict }
 func (stubKind) Apply(directive.Env) error                  { return nil }
 func (kind stubKind) Describe(directive.Env) string         { return kind.label }
@@ -27,123 +149,3 @@ func (kind stubKind) Describe(directive.Env) string         { return kind.label 
 func stubDirective(label string, verdict directive.Verdict) *directive.Directive {
 	return &directive.Directive{Type: "stub", Kind: stubKind{label: label, verdict: verdict}}
 }
-
-var _ = Describe("Checking groups", func() {
-	It("checks every directive in every group, in run order", func() {
-		groups := []*config.Group{
-			{Name: "first", Directives: []*directive.Directive{
-				stubDirective("a", directive.Conforms{}),
-				stubDirective("b", directive.Drifted{Summary: "missing"}),
-			}},
-			{Name: "second", Directives: []*directive.Directive{
-				stubDirective("c", directive.Failed{Message: "boom"}),
-			}},
-		}
-
-		Expect(engine.Check(groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
-			{Name: "first", Outcomes: []engine.DirectiveOutcome{
-				{Label: "a", Verdict: directive.Conforms{}},
-				{Label: "b", Verdict: directive.Drifted{Summary: "missing"}},
-			}},
-			{Name: "second", Outcomes: []engine.DirectiveOutcome{
-				{Label: "c", Verdict: directive.Failed{Message: "boom"}},
-			}},
-		}))
-	})
-
-	It("checks a real file directive against home", func() {
-		home := GinkgoT().TempDir()
-		Expect(os.WriteFile(filepath.Join(home, ".ok"), []byte("hi"), 0o644)).To(Succeed())
-
-		groups := []*config.Group{{
-			Name: "g",
-			Directives: []*directive.Directive{
-				{Type: "file", Kind: &directive.File{
-					Target:  directive.HomeTarget{Rel: ".ok"},
-					Content: []byte("hi"),
-				}},
-				{Type: "file", Kind: &directive.File{
-					Target:  directive.HomeTarget{Rel: ".missing"},
-					Content: []byte("hi"),
-				}},
-			},
-		}}
-
-		outcomes := engine.Check(groups, directive.Env{Home: home})
-		Expect(outcomes).To(HaveLen(1))
-		Expect(outcomes[0].Outcomes).To(HaveLen(2))
-		Expect(outcomes[0].Outcomes[0]).To(And(
-			HaveField("Label", Equal(filepath.Join(home, ".ok"))),
-			HaveField("Verdict", Equal(directive.Conforms{})),
-		))
-		Expect(outcomes[0].Outcomes[1]).To(And(
-			HaveField("Label", Equal(filepath.Join(home, ".missing"))),
-			HaveField("Verdict", BeAssignableToTypeOf(directive.Drifted{})),
-		))
-	})
-})
-
-var _ = Describe("Reporting conformance", func() {
-	DescribeTable("when checking AllConform",
-		func(verdict directive.Verdict, expected bool) {
-			outcomes := []engine.GroupOutcome{{
-				Name:     "g",
-				Outcomes: []engine.DirectiveOutcome{{Label: "x", Verdict: verdict}},
-			}}
-			Expect(engine.AllConform(outcomes)).To(Equal(expected))
-		},
-		Entry("counts Conforms", directive.Conforms{}, true),
-		Entry("counts Skipped", directive.Skipped{}, true),
-		Entry("rejects Drifted", directive.Drifted{Summary: "missing"}, false),
-		Entry("rejects Failed", directive.Failed{Message: "boom"}, false),
-	)
-
-	It("conforms when there are no groups", func() {
-		Expect(engine.AllConform(nil)).To(BeTrue())
-	})
-})
-
-var _ = Describe("Printing the report", func() {
-	It("groups non-conforming directives under their group name in run order", func() {
-		outcomes := []engine.GroupOutcome{
-			{Name: "a", Outcomes: []engine.DirectiveOutcome{
-				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
-				{Label: "/home/.y", Verdict: directive.Failed{Message: "/home/.y is a directory"}},
-			}},
-			{Name: "b", Outcomes: []engine.DirectiveOutcome{
-				{Label: "/home/.z", Verdict: directive.Drifted{Summary: "content differs"}},
-			}},
-		}
-
-		var report bytes.Buffer
-
-		engine.PrintReport(&report, outcomes)
-
-		Expect(report.String()).To(Equal(
-			"a:\n" +
-				"  /home/.x: missing\n" +
-				"  /home/.y: error: /home/.y is a directory\n" +
-				"b:\n" +
-				"  /home/.z: content differs\n",
-		))
-	})
-
-	It("hides conforming directives and groups", func() {
-		outcomes := []engine.GroupOutcome{
-			{Name: "hidden", Outcomes: []engine.DirectiveOutcome{
-				{Label: "/home/.ok", Verdict: directive.Conforms{}},
-				{Label: "/home/.skipped", Verdict: directive.Skipped{}},
-			}},
-			{Name: "shown", Outcomes: []engine.DirectiveOutcome{
-				{Label: "/home/.ok", Verdict: directive.Conforms{}},
-				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
-			}},
-		}
-
-		var report bytes.Buffer
-
-		engine.PrintReport(&report, outcomes)
-
-		Expect(report.String()).To(Equal("shown:\n  /home/.x: missing\n"))
-	})
-})
