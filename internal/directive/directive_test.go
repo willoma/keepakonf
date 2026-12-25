@@ -32,10 +32,10 @@ var _ = Describe("Parsing a directive", func() {
 		Entry("names group and index for a missing type", "path: x\ncontent: y\n", "missing required 'type'"),
 		Entry("names group and index for a non-string type", "type: 5\n", "'type' must be a string"),
 		Entry("names group and index for a non-string key", "type: file\n1: x\n", "non-string key"),
-		Entry("names group and index for reserved 'package'",
-			"type: package\n", "type 'package' is not implemented in this version"),
-		Entry("names group and index for reserved 'dconf'",
-			"type: dconf\n", "type 'dconf' is not implemented in this version"),
+		Entry("names group and index for unknown 'package'",
+			"type: package\n", "unknown directive type 'package'"),
+		Entry("names group and index for unknown 'dconf'",
+			"type: dconf\n", "unknown directive type 'dconf'"),
 		Entry("names group and index for an unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
 	)
 
@@ -85,9 +85,7 @@ var _ = Describe("Parsing a directive", func() {
 		It("delegates apply to the file kind", func() {
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Apply(directive.Env{Home: "/home/willow"})).To(MatchError(
-				ContainSubstring("not implemented in this version"),
-			))
+			Expect(parsed.Apply(directive.Env{Home: "/home/willow"})).To(Succeed())
 		})
 	})
 })

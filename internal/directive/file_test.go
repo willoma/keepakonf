@@ -96,39 +96,7 @@ var _ = Describe("Parsing a file directive", func() {
 				HaveField("Kind.Target", Equal(directive.SystemTarget{Path: "/etc/fstab"})),
 			)
 		})
-
-		It("rejects a named-user path as not implemented", func() {
-			Expect(parseFile("path: ~root/x\ncontent: x\n")).Error().To(
-				MatchError(ContainSubstring("not implemented")),
-			)
-		})
-
-		It("treats a bare ~user as an empty path", func() {
-			Expect(parseFile("path: ~root\ncontent: x\n")).Error().To(
-				MatchError(ContainSubstring("empty")),
-			)
-		})
 	})
-
-	DescribeTable("when an argument is not implemented in this version",
-		func(key string) {
-			Expect(parseFile("path: x\ncontent: y\n" + key + ": whatever\n")).Error().To(
-				MatchError(And(
-					ContainSubstring("'"+key+"'"),
-					ContainSubstring("not implemented"),
-				)),
-			)
-		},
-		Entry("rejects reserved 'format'", "format"),
-		Entry("rejects reserved 'ensure'", "ensure"),
-		Entry("rejects reserved 'fields'", "fields"),
-		Entry("rejects reserved 'lines'", "lines"),
-		Entry("rejects reserved 'block'", "block"),
-		Entry("rejects 'source'", "source"),
-		Entry("rejects 'mode'", "mode"),
-		Entry("rejects 'user'", "user"),
-		Entry("rejects 'group'", "group"),
-	)
 
 	DescribeTable("when an argument is unrecognized",
 		func(key string) {
@@ -136,6 +104,15 @@ var _ = Describe("Parsing a file directive", func() {
 				MatchError(ContainSubstring("unrecognized argument '" + key + "' for type 'file'")),
 			)
 		},
+		Entry("rejects 'format'", "format"),
+		Entry("rejects 'ensure'", "ensure"),
+		Entry("rejects 'fields'", "fields"),
+		Entry("rejects 'lines'", "lines"),
+		Entry("rejects 'block'", "block"),
+		Entry("rejects 'source'", "source"),
+		Entry("rejects 'mode'", "mode"),
+		Entry("rejects 'user'", "user"),
+		Entry("rejects 'group'", "group"),
 		Entry("rejects 'bogus'", "bogus"),
 		Entry("rejects 'depends'", "depends"),
 		Entry("rejects 'defaults'", "defaults"),

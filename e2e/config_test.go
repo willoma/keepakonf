@@ -42,8 +42,8 @@ var _ = Describe("Loading the configuration", func() {
 		Entry("rejects non-list directives", "a.yaml", "directives: nope\n", "'directives' must be a list"),
 		Entry("rejects a non-map directive", "a.yaml", "- just a string\n", "expected a map"),
 		Entry("rejects a directive lacking type", "a.yaml", "- path: .x\n  content: hi\n", "missing required 'type'"),
-		Entry("rejects reserved type 'package'", "a.yaml", "- type: package\n", "not implemented"),
-		Entry("rejects reserved type 'dconf'", "a.yaml", "- type: dconf\n", "not implemented"),
+		Entry("rejects 'package' as an unknown type", "a.yaml", "- type: package\n", "unknown directive type 'package'"),
+		Entry("rejects 'dconf' as an unknown type", "a.yaml", "- type: dconf\n", "unknown directive type 'dconf'"),
 		Entry("rejects an unknown directive type", "a.yaml", "- type: bogus\n", "unknown directive type 'bogus'"),
 		Entry("rejects a scalar group file", "a.yaml", "nope\n", "expected a list of directives or a map"),
 		Entry("rejects a non-string group key", "a.yaml", "1: x\n", "non-string key"),
@@ -112,8 +112,7 @@ var _ = Describe("Loading the configuration", func() {
 				ContainSubstring("base.yaml"),
 				ContainSubstring("group 'base'"),
 				ContainSubstring("directive #1"),
-				ContainSubstring("'format'"),
-				ContainSubstring("not implemented"),
+				ContainSubstring("unrecognized argument 'format'"),
 			)))
 		})
 

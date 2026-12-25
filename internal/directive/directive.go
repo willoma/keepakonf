@@ -4,13 +4,9 @@ package directive
 
 import (
 	"fmt"
-	"slices"
 
 	"go.yaml.in/yaml/v4"
 )
-
-// Directive types known to the schema but landing in a later version.
-var reservedTypes = []string{"package", "dconf"} //nolint:gochecknoglobals // read-only lookup table
 
 // Env is the context a directive's kind needs to check or apply it.
 // Fields grow with the tickets that need them.
@@ -23,6 +19,14 @@ type Env struct {
 type Kind interface {
 	Check(env Env) Verdict
 	Apply(env Env) error
+}
+
+// kindBuilder parses a directive type's arguments into its Kind.
+type kindBuilder func(args map[string]*yaml.Node) (Kind, error)
+
+// kindBuilders maps a directive type to its argument parser.
+var kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-only registry
+	"file": buildFile,
 }
 
 // Verdict is the outcome of checking one directive against the live
@@ -71,6 +75,18 @@ type parseError struct {
 
 func (e *parseError) Error() string {
 	return fmt.Sprintf("group '%s', directive #%d: %s", e.group, e.index, e.msg)
+}
+
+// kindError is a directive kind failure — parseKind adds the group and
+// directive index location.
+type kindError struct {
+	msg string
+}
+
+func (e *kindError) Error() string { return e.msg }
+
+func kindErrorf(format string, args ...any) error {
+	return &kindError{msg: fmt.Sprintf(format, args...)}
 }
 
 // Parse validates one directive's envelope and kind arguments. Errors
@@ -129,22 +145,17 @@ func (d *Directive) scanEnvelope(group string, index int, raw *yaml.Node) (map[s
 // parseKind validates the type and parses its arguments into the
 // directive's kind.
 func (d *Directive) parseKind(group string, index int, args map[string]*yaml.Node) error {
-	switch {
-	case d.Type == "file":
-		file, err := parseFile(args)
-		if err != nil {
-			return &parseError{group, index, err.Error()}
-		}
-
-		d.Kind = file
-
-		return nil
-	case slices.Contains(reservedTypes, d.Type):
-		return &parseError{
-			group, index,
-			fmt.Sprintf("directive type '%s' is not implemented in this version", d.Type),
-		}
-	default:
+	builder, found := kindBuilders[d.Type]
+	if !found {
 		return &parseError{group, index, fmt.Sprintf("unknown directive type '%s'", d.Type)}
 	}
+
+	kind, err := builder(args)
+	if err != nil {
+		return &parseError{group, index, err.Error()}
+	}
+
+	d.Kind = kind
+
+	return nil
 }

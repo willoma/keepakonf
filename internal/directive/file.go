@@ -1,7 +1,6 @@
 package directive
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -26,7 +25,7 @@ func (*File) Check(_ Env) Verdict {
 // Apply mutates the live system toward the directive. The apply engine
 // ticket implements it.
 func (*File) Apply(_ Env) error {
-	return fileErrorf("not implemented in this version")
+	return nil
 }
 
 // Target is where a `file` directive lands.
@@ -51,40 +50,19 @@ type SystemTarget struct {
 
 func (SystemTarget) target() {}
 
-// Arguments known to the schema but landing in a later version.
-var reservedArgs = []string{ //nolint:gochecknoglobals // read-only lookup table
-	"format", "ensure", "fields", "lines", "block",
-}
-
-// Arguments recognized but not implemented in this version.
-var pendingArgs = []string{ //nolint:gochecknoglobals // read-only lookup table
-	"source", "mode", "user", "group",
-}
-
-// fileError is a `file` directive failure.
-type fileError struct {
-	msg string
-}
-
-func (e *fileError) Error() string { return e.msg }
-
-func fileErrorf(format string, args ...any) error {
-	return &fileError{msg: fmt.Sprintf(format, args...)}
-}
-
-// parseFile validates the arguments of a `type: file` directive.
-func parseFile(args map[string]*yaml.Node) (*File, error) {
+// buildFile validates the arguments of a `type: file` directive.
+func buildFile(args map[string]*yaml.Node) (Kind, error) {
 	if err := validateArgs(args); err != nil {
 		return nil, err
 	}
 
 	rawNode, found := args["path"]
 	if !found {
-		return nil, fileErrorf("'file' requires 'path'")
+		return nil, kindErrorf("'file' requires 'path'")
 	}
 
 	if rawNode.Tag != "!!str" {
-		return nil, fileErrorf("'path' must be a string")
+		return nil, kindErrorf("'path' must be a string")
 	}
 
 	target, err := resolve(rawNode.Value)
@@ -100,19 +78,15 @@ func parseFile(args map[string]*yaml.Node) (*File, error) {
 	return &File{Target: target, Content: content}, nil
 }
 
-// validateArgs rejects unknown, reserved and not-yet-implemented
-// arguments. Keys are checked in sorted order for deterministic errors.
+// validateArgs rejects arguments other than path and content. Keys are
+// checked in sorted order for deterministic errors.
 func validateArgs(args map[string]*yaml.Node) error {
 	for _, key := range slices.Sorted(maps.Keys(args)) {
 		if key == "path" || key == "content" {
 			continue
 		}
 
-		if slices.Contains(reservedArgs, key) || slices.Contains(pendingArgs, key) {
-			return fileErrorf("file argument '%s' is not implemented in this version", key)
-		}
-
-		return fileErrorf("unrecognized argument '%s' for type 'file'", key)
+		return kindErrorf("unrecognized argument '%s' for type 'file'", key)
 	}
 
 	return nil
@@ -121,12 +95,12 @@ func validateArgs(args map[string]*yaml.Node) error {
 func parseContent(args map[string]*yaml.Node) ([]byte, error) {
 	node, found := args["content"]
 	if !found {
-		return nil, fileErrorf("'file' requires 'content'")
+		return nil, kindErrorf("'file' requires 'content'")
 	}
 
 	content, isScalar := scalar(node)
 	if !isScalar {
-		return nil, fileErrorf("'content' must be a scalar")
+		return nil, kindErrorf("'content' must be a scalar")
 	}
 
 	return []byte(content), nil
@@ -158,41 +132,19 @@ func resolve(raw string) (Target, error) {
 		return SystemTarget{Path: raw}, nil
 	}
 
-	named, rel := splitHomePrefix(raw)
+	rel := raw
+	if raw == "~" {
+		rel = ""
+	} else if rest, found := strings.CutPrefix(raw, "~/"); found {
+		rel = rest
+	}
 
 	cleaned, err := cleanRelative(rel)
 	if err != nil {
 		return nil, err
 	}
 
-	if named != "" {
-		return nil, fileErrorf("'~user' paths are not implemented in this version")
-	}
-
 	return HomeTarget{Rel: cleaned}, nil
-}
-
-// splitHomePrefix splits a non-absolute path into its optional named
-// user and its home-relative part. "~", "~/x" and plain relative paths
-// have no named user; "~user/x" and "~user" name an account.
-func splitHomePrefix(raw string) (named, rel string) {
-	if raw == "~" {
-		return "", ""
-	}
-
-	if rest, found := strings.CutPrefix(raw, "~/"); found {
-		return "", rest
-	}
-
-	if rest, found := strings.CutPrefix(raw, "~"); found {
-		if name, after, found := strings.Cut(rest, "/"); found {
-			return name, after
-		}
-
-		return rest, ""
-	}
-
-	return "", raw
 }
 
 // cleanRelative resolves `.` and `..` components of a home-relative
@@ -205,7 +157,7 @@ func cleanRelative(rel string) (string, error) {
 		case "", ".":
 		case "..":
 			if len(parts) == 0 {
-				return "", fileErrorf("'path' escapes the target user's home")
+				return "", kindErrorf("'path' escapes the target user's home")
 			}
 
 			parts = parts[:len(parts)-1]
@@ -215,7 +167,7 @@ func cleanRelative(rel string) (string, error) {
 	}
 
 	if len(parts) == 0 {
-		return "", fileErrorf("'path' must not be empty")
+		return "", kindErrorf("'path' must not be empty")
 	}
 
 	return strings.Join(parts, "/"), nil

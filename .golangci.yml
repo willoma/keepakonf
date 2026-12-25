@@ -61,6 +61,7 @@ linters:
     ireturn:
       allow:
         - error
+        - github.com/willoma/keepakonf/internal/directive.Kind
     nolintlint:
       require-explanation: true
       require-specific: true
