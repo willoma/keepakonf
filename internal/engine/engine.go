@@ -103,23 +103,7 @@ func printGroupReport(w io.Writer, group GroupOutcome) {
 			header = true
 		}
 
-		reportLine(w, "  "+outcomeLine(outcome))
-	}
-}
-
-// outcomeLine renders one directive outcome as its report line.
-func outcomeLine(outcome DirectiveOutcome) string {
-	switch verdict := outcome.Verdict.(type) {
-	case directive.Drifted:
-		return outcome.Label + ": " + verdict.Summary
-	case directive.Failed:
-		return outcome.Label + ": error: " + verdict.Message
-	case directive.Conforms:
-		return outcome.Label + ": conforms"
-	case directive.Skipped:
-		return outcome.Label + ": skipped"
-	default:
-		return outcome.Label + ": error: unknown verdict"
+		reportLine(w, "  "+outcome.Label+": "+outcome.Verdict.String())
 	}
 }
 

@@ -99,3 +99,15 @@ var _ = Describe("Parsing a directive", func() {
 		})
 	})
 })
+
+var _ = Describe("Rendering a verdict", func() {
+	DescribeTable("when converted to text",
+		func(verdict directive.Verdict, expected string) {
+			Expect(verdict.String()).To(Equal(expected))
+		},
+		Entry("renders Conforms", directive.Conforms{}, "conforms"),
+		Entry("renders Drifted as its summary", directive.Drifted{Summary: "missing"}, "missing"),
+		Entry("renders Failed with an error prefix", directive.Failed{Message: "boom"}, "error: boom"),
+		Entry("renders Skipped", directive.Skipped{}, "skipped"),
+	)
+})

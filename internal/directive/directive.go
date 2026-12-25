@@ -33,14 +33,18 @@ var kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-onl
 }
 
 // Verdict is the outcome of checking one directive against the live
-// system. The unexported verdict method seals the set to this package.
+// system. The unexported verdict method seals the set to this package;
+// String renders the verdict's side of a report line.
 type Verdict interface {
+	fmt.Stringer
 	verdict()
 }
 
 // Conforms reports that the live system already matches the expected
 // configuration.
 type Conforms struct{}
+
+func (Conforms) String() string { return "conforms" }
 
 func (Conforms) verdict() {}
 
@@ -55,6 +59,8 @@ type Drifted struct {
 	Expected *string
 }
 
+func (drift Drifted) String() string { return drift.Summary }
+
 func (Drifted) verdict() {}
 
 // Failed reports that the live state couldn't be determined — not
@@ -63,11 +69,15 @@ type Failed struct {
 	Message string
 }
 
+func (failure Failed) String() string { return "error: " + failure.Message }
+
 func (Failed) verdict() {}
 
 // Skipped reports that a `when` condition excluded the directive —
 // never checked, never applied, never counted.
 type Skipped struct{}
+
+func (Skipped) String() string { return "skipped" }
 
 func (Skipped) verdict() {}
 
