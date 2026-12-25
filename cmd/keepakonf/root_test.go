@@ -8,6 +8,20 @@ import (
 	"github.com/spf13/pflag"
 )
 
+// execute runs a fresh command tree — cobra accumulates flag state, so
+// every spec gets its own.
+func execute(args ...string) (string, error) {
+	root := newRootCommand()
+	out, errBuf := &bytes.Buffer{}, &bytes.Buffer{}
+	root.SetOut(out)
+	root.SetErr(errBuf)
+	root.SetArgs(args)
+
+	err := root.Execute()
+
+	return out.String(), err
+}
+
 var _ = Describe("In the command tree", func() {
 	Context("when invoked with --version", func() {
 		It("prints `keepakonf <version>`", func() {
@@ -85,17 +99,3 @@ var _ = Describe("In the command tree", func() {
 		})
 	})
 })
-
-// execute runs a fresh command tree — cobra accumulates flag state, so
-// every spec gets its own.
-func execute(args ...string) (string, error) {
-	root := newRootCommand()
-	out, errBuf := &bytes.Buffer{}, &bytes.Buffer{}
-	root.SetOut(out)
-	root.SetErr(errBuf)
-	root.SetArgs(args)
-
-	err := root.Execute()
-
-	return out.String(), err
-}

@@ -105,6 +105,11 @@ linters:
           - noctx
           - goconst
           - dupl
+      # ginkgo specs declare Describe blocks as package vars, which
+      # decorder's ordering and grouping rules fight
+      - path: _test\.go$
+        linters:
+          - decorder
       # ginkgo/gomega specs are built on dot imports
       - path: _test\.go$
         linters:

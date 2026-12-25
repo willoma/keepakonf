@@ -13,17 +13,6 @@ import (
 	. "github.com/onsi/gomega/success"
 )
 
-// A fake `sudo` — logs its argv, skips its own leading flags, execs the
-// rest. The helper ends up running unprivileged but through the real
-// protocol; %s becomes the argv log's path.
-//
-//nolint:unused // scaffolding for #82 via sudoOnlyDir
-const fakeSudoScript = `#!/bin/sh
-printf '%%s\n' "$@" >> "%s"
-while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
-exec "$@"
-`
-
 // runKeepakonfWithExitCode runs the binary isolated in a fresh root — a
 // temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits with
 // code. setup, when non-nil, prepares the root before the run: the
@@ -111,6 +100,17 @@ func envValue(session *gexec.Session, name string) string {
 func fileGroup(path, content string) string {
 	return "- type: file\n  path: " + path + "\n  content: " + content + "\n"
 }
+
+// A fake `sudo` — logs its argv, skips its own leading flags, execs the
+// rest. The helper ends up running unprivileged but through the real
+// protocol; %s becomes the argv log's path.
+//
+//nolint:unused // scaffolding for #82 via sudoOnlyDir
+const fakeSudoScript = `#!/bin/sh
+printf '%%s\n' "$@" >> "%s"
+while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
+exec "$@"
+`
 
 // sudoOnlyDir returns a tempdir usable as PATH holding only the fake
 // sudo; argv.log inside records invocations. Scaffolding for the
