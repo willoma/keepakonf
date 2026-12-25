@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 SKILLS_DIR=".agents/skills"
 
 if ! command -v skills-manager-cli >/dev/null 2>&1; then
-	echo "install-skills.sh: skills-manager-cli not found — install Skills Manager first: https://skillsmanager.dev/" >&2
+	echo "install-skills: skills-manager-cli not found — install Skills Manager first: https://skillsmanager.dev/" >&2
 	exit 1
 fi
 
@@ -119,13 +119,13 @@ for entry in $SKILLS; do
 		continue
 	fi
 
-	echo "install-skills.sh: installing $lib from $ref"
+	echo "install-skills: installing $lib from $ref"
 	skills-manager-cli skills install "$ref" >/dev/null
 done
 
 # 2. Register the project when unknown.
 if ! skills-manager-cli projects list | grep -qF "\"path\": \"$PWD\""; then
-	echo "install-skills.sh: registering project $PWD"
+	echo "install-skills: registering project $PWD"
 	skills-manager-cli projects add "$PWD" >/dev/null
 fi
 
@@ -144,5 +144,5 @@ for entry in $SKILLS; do
 	if [ "$name" != "$lib" ]; then
 		mv "$SKILLS_DIR/$lib" "$SKILLS_DIR/$name"
 	fi
-	echo "install-skills.sh: deployed $name"
+	echo "install-skills: deployed $name"
 done
