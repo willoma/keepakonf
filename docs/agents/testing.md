@@ -1,14 +1,12 @@
 # Testing
 
-Specs use **Ginkgo** containers (`Describe`, `Context`, `DescribeTable`, `It`,
-`Entry`) and **Gomega** matchers. Suites run via `go test` — see `make test`.
+Specs use **Ginkgo** containers and **Gomega** matchers; run via `make test`.
 
 ## Spec names must form sentences
 
-Ginkgo renders a spec's full name by space-joining every container in its
-chain with the leaf's text, and failure output marks the leaf with `[It]` —
-which reads as the word "it". Write node texts so the rendered name parses
-as an English sentence:
+Ginkgo space-joins the container chain and leaf text into the spec's full
+name; failure output marks the leaf `[It]` — reading as the word "it".
+Write node texts so the rendered name parses as an English sentence:
 
 | Node | Role | Shape |
 |---|---|---|

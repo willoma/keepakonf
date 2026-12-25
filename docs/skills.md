@@ -1,13 +1,9 @@
 # Agent skills
 
-Agent skills are managed with [Skills Manager](https://skillsmanager.dev/),
-which deploys them as symlinks into `.agents/skills/` — deliberately
-untracked, they are tooling, not project content. To reproduce the setup
-on another machine, run `docs/install-skills.sh` — it installs the skills
-below into the library and deploys them into `.agents/skills/`, skipping
-whatever is already there (idempotent).
-
-The deployed set — list it with `ls .agents/skills/`.
+Managed with [Skills Manager](https://skillsmanager.dev/), deployed as
+symlinks into `.agents/skills/` — deliberately untracked (tooling, not
+project content). Reproduce on another machine with
+`docs/install-skills.sh` (idempotent). Deployed set: `ls .agents/skills/`.
 
 ## mattpocock/skills
 
@@ -28,9 +24,8 @@ gomega-assertions, gomega-async, gomega-composing-matchers,
 gomega-custom-matchers, gomega-gbytes, gomega-gexec, gomega-ghttp,
 gomega-gleak, gomega-gstruct, gomega-matchers, gomega-overview
 
-The `ginkgo-`/`gomega-` prefixes are ours, not upstream's — the script
-renames the symlink after deploy, since the CLI cannot rename on
-install or deploy. They keep the two suites' bare names ("overview",
+`ginkgo-`/`gomega-` prefixes are ours, added by the script post-deploy
+(the CLI cannot rename); they keep bare upstream names ("overview",
 "setup", "running") self-describing.
 
 ## samber/cc-skills-golang

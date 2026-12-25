@@ -17,7 +17,7 @@ if ! command -v skills-manager-cli >/dev/null 2>&1; then
 fi
 
 # deployed-name|library-name|install-ref — one skill per line, same set
-# as docs/agents/skills.md.
+# as docs/skills.md.
 #
 # Library names are upstream's (the CLI cannot rename on install or
 # deploy); ginkgo-*/gomega-* deployments are the library copy's symlink

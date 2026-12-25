@@ -17,7 +17,7 @@ cargo test
 Agent skills are managed with [Skills Manager](https://skillsmanager.dev/)
 — it deploys them into `.agents/skills/`, which is deliberately
 untracked. The skills used on this repo are listed in
-[docs/agents/skills.md](docs/agents/skills.md).
+[docs/skills.md](docs/skills.md).
 
 ## Releasing
 
