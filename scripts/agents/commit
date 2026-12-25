@@ -1,0 +1,53 @@
+#!/bin/sh
+# Stage changes and commit with a message file (or stdin with "-").
+#
+# Usage: scripts/agents/commit <message-file|-> [path...]
+#
+# Paths are relative to the repository root; with no paths, all changes
+# are staged (git add -A).
+set -eu
+
+usage() {
+	echo "usage: scripts/agents/commit <message-file|-> [path...]" >&2
+	exit 1
+}
+
+[ "$#" -ge 1 ] || usage
+
+message=$1
+shift
+
+abspath() {
+	case "$1" in
+		/*) printf '%s\n' "$1" ;;
+		*) printf '%s/%s\n' "$PWD" "$1" ;;
+	esac
+}
+
+if [ "$message" != "-" ]; then
+	message=$(abspath "$message")
+fi
+
+cd "$(dirname "$0")/../.."
+
+if [ "$#" -eq 0 ]; then
+	git add -A
+else
+	git add -- "$@"
+fi
+
+if [ -z "$(git diff --cached --name-only)" ]; then
+	echo "commit: nothing staged" >&2
+	exit 1
+fi
+
+if [ "$message" = "-" ]; then
+	git commit -F -
+else
+	[ -s "$message" ] || {
+		echo "commit: commit message file is empty or missing: $message" >&2
+		exit 1
+	}
+
+	git commit -F "$message"
+fi

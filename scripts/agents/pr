@@ -1,0 +1,118 @@
+#!/bin/sh
+# Manage a pull request: convert to draft, mark ready, or open one.
+#
+# Usage:
+#   scripts/agents/pr draft [number]
+#   scripts/agents/pr ready [number]
+#   scripts/agents/pr open <issue|none> <pr-title> <pr-body-file>
+set -eu
+
+usage() {
+	echo "usage: scripts/agents/pr <draft|ready|open> ..." >&2
+	exit 1
+}
+
+abspath() {
+	case "$1" in
+		/*) printf '%s\n' "$1" ;;
+		*) printf '%s/%s\n' "$PWD" "$1" ;;
+	esac
+}
+
+[ "$#" -ge 1 ] || usage
+
+action=$1
+shift
+
+body_file=''
+issue=''
+title=''
+
+case "$action" in
+	draft|ready)
+		[ "$#" -le 1 ] || usage
+		;;
+	open)
+		[ "$#" -eq 3 ] || usage
+		issue=$1
+		title=$2
+		body_file=$(abspath "$3")
+		;;
+	*)
+		usage
+		;;
+esac
+
+cd "$(dirname "$0")/../.."
+
+case "$action" in
+	draft)
+		if [ "$#" -eq 1 ]; then
+			gh pr ready "$1" --undo
+		else
+			gh pr ready --undo
+		fi
+		;;
+	ready)
+		if [ "$#" -eq 1 ]; then
+			gh pr ready "$1"
+		else
+			gh pr ready
+		fi
+		;;
+	open)
+		[ -n "$title" ] || {
+			echo "pr open: PR title must not be empty" >&2
+			exit 1
+		}
+
+		branch=$(git symbolic-ref --short HEAD)
+
+		case "$branch" in
+			main|master)
+				echo "pr open: refusing to open a PR from '$branch'" >&2
+				exit 1
+				;;
+		esac
+
+		if [ "$issue" != none ]; then
+			case "$issue" in
+				''|*[!0-9]*)
+					echo "pr open: issue must be numeric or 'none', got '$issue'" >&2
+					exit 1
+					;;
+			esac
+
+			case "$branch" in
+				"${issue}-"*|*"/${issue}-"*)
+					;;
+				*)
+					echo "pr open: branch '$branch' does not match issue #$issue" >&2
+					exit 1
+					;;
+			esac
+		fi
+
+		[ -s "$body_file" ] || {
+			echo "pr open: PR body file is empty or missing: $body_file" >&2
+			exit 1
+		}
+
+		if [ "$issue" = none ]; then
+			if ! grep -Fq "Closes: none" "$body_file"; then
+				echo "pr open: PR body must contain 'Closes: none'" >&2
+				exit 1
+			fi
+		elif ! grep -Eq "Closes #${issue}([^0-9]|$)" "$body_file"; then
+			echo "pr open: PR body must contain 'Closes #$issue'" >&2
+			exit 1
+		fi
+
+		if [ -n "$(git status --porcelain)" ]; then
+			echo "pr open: working tree is not clean" >&2
+			exit 1
+		fi
+
+		gh pr create --title "$title" --body-file "$body_file"
+		;;
+esac
