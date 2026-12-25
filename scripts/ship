@@ -1,0 +1,80 @@
+#!/bin/sh
+# Ship the current branch: run the checks, commit all changes, push, and
+# open a PR — one command, one approval.
+#
+# Usage: scripts/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>
+set -eu
+
+usage() {
+	echo "usage: scripts/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>" >&2
+	exit 1
+}
+
+[ "$#" -eq 4 ] || usage
+
+issue=$1
+title=$2
+
+abspath() {
+	case "$1" in
+		/*) printf '%s\n' "$1" ;;
+		*) printf '%s/%s\n' "$PWD" "$1" ;;
+	esac
+}
+
+msg_file=$(abspath "$3")
+body_file=$(abspath "$4")
+
+cd "$(dirname "$0")/.."
+
+case "$issue" in
+	''|*[!0-9]*)
+		echo "ship: issue must be numeric, got '$issue'" >&2
+		exit 1
+		;;
+esac
+
+branch=$(git symbolic-ref --short HEAD)
+
+case "$branch" in
+	main|master)
+		echo "ship: refusing to ship from '$branch'" >&2
+		exit 1
+		;;
+esac
+
+case "$branch" in
+	"${issue}-"*|*"/${issue}-"*) ;;
+	*)
+		echo "ship: branch '$branch' does not match issue #$issue" >&2
+		exit 1
+		;;
+esac
+
+[ -s "$msg_file" ] || {
+	echo "ship: commit message file is empty or missing: $msg_file" >&2
+	exit 1
+}
+
+[ -s "$body_file" ] || {
+	echo "ship: PR body file is empty or missing: $body_file" >&2
+	exit 1
+}
+
+if ! grep -Eq "Closes #${issue}([^0-9]|$)" "$body_file"; then
+	echo "ship: PR body must contain 'Closes #$issue'" >&2
+	exit 1
+fi
+
+if [ -z "$(git status --porcelain)" ]; then
+	echo "ship: nothing to commit" >&2
+	exit 1
+fi
+
+make test
+make lint
+
+git add -A
+git commit -F "$msg_file"
+git push -u origin HEAD
+gh pr create --title "$title" --body-file "$body_file"
