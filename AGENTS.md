@@ -10,6 +10,10 @@ Issues are tracked in this repo's GitHub Issues via the `gh` CLI. See `docs/agen
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Testing
+
+Specs use Ginkgo + Gomega; node names must form readable sentences. See `docs/agents/testing.md`.
+
 ### User docs
 
 User-facing documentation lives in `docs/user/` — the mdBook source for https://willoma.github.io/keepakonf (`book.toml` at the repo root). Prose must use `GLOSSARY.md` vocabulary exactly.
