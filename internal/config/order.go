@@ -66,7 +66,7 @@ func edges(groups []*Group) (dependents map[string][]string, indegree map[string
 	}
 
 	for _, group := range groups {
-		deps, err := depSet(group, names)
+		deps, err := group.depSet(names)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -82,7 +82,7 @@ func edges(groups []*Group) (dependents map[string][]string, indegree map[string
 
 // depSet collects a group's deduped dependency names — a name listed
 // twice counts once. Unknown names error.
-func depSet(group *Group, names map[string]bool) (map[string]bool, error) {
+func (group *Group) depSet(names map[string]bool) (map[string]bool, error) {
 	deps := make(map[string]bool, len(group.Depends))
 	for _, dep := range group.Depends {
 		if !names[dep] {

@@ -8,6 +8,24 @@ import (
 	"github.com/willoma/keepakonf/internal/directive"
 )
 
+// Group is one top-level `*.yaml` file in the config directory.
+type Group struct {
+	// Name is the file stem — the group's name.
+	Name        string
+	Description string
+	// Depends lists the group names this group depends on (ordering +
+	// requirement).
+	Depends []string
+	// Defaults holds the group's default arguments — its top-level keys
+	// other than the reserved ones. Stored raw; consumed by the cascade.
+	Defaults *Scope
+	// When is the raw envelope condition — parsed by the when ticket;
+	// conjoins with each directive's own `when`.
+	When *yaml.Node
+	// Directives in declared order.
+	Directives []*directive.Directive
+}
+
 // parseGroup parses a group file: either a bare YAML list of directives
 // or a map with the reserved keys `description`, `depends`,
 // `directives:`, `when` — every other top-level key is a group-level
@@ -23,20 +41,9 @@ func parseGroup(path, name string) (*Group, error) {
 		Defaults: newScope(fmt.Sprintf("%s (group '%s')", path, name)),
 	}
 
-	var rawDirectives []*yaml.Node
-
-	switch {
-	case isNull(root):
-		return nil, atf(path, "expected a list of directives or a map of group settings")
-	case root.Kind == yaml.SequenceNode:
-		rawDirectives = root.Content
-	case root.Kind == yaml.MappingNode:
-		rawDirectives, err = groupMap(path, group, root)
-		if err != nil {
-			return nil, err
-		}
-	default:
-		return nil, atf(path, "expected a list of directives or a map of group settings")
+	rawDirectives, err := group.parseRoot(path, root)
+	if err != nil {
+		return nil, err
 	}
 
 	for i, raw := range rawDirectives {
@@ -51,9 +58,24 @@ func parseGroup(path, name string) (*Group, error) {
 	return group, nil
 }
 
-// groupMap applies a map-shaped group file's top-level keys and returns
+// parseRoot applies the group file's root node — a bare directive list
+// or a map of group settings — and returns its raw directive nodes.
+func (group *Group) parseRoot(path string, root *yaml.Node) ([]*yaml.Node, error) {
+	switch {
+	case isNull(root):
+		return nil, atf(path, "expected a list of directives or a map of group settings")
+	case root.Kind == yaml.SequenceNode:
+		return root.Content, nil
+	case root.Kind == yaml.MappingNode:
+		return group.parseMap(path, root)
+	default:
+		return nil, atf(path, "expected a list of directives or a map of group settings")
+	}
+}
+
+// parseMap applies a map-shaped group file's top-level keys and returns
 // its raw directive nodes.
-func groupMap(path string, group *Group, root *yaml.Node) ([]*yaml.Node, error) {
+func (group *Group) parseMap(path string, root *yaml.Node) ([]*yaml.Node, error) {
 	var rawDirectives []*yaml.Node
 
 	for i := 0; i < len(root.Content); i += 2 {
@@ -72,7 +94,7 @@ func groupMap(path string, group *Group, root *yaml.Node) ([]*yaml.Node, error) 
 			continue
 		}
 
-		if err := groupSetting(path, group, key.Value, value); err != nil {
+		if err := group.parseSetting(path, key.Value, value); err != nil {
 			return nil, err
 		}
 	}
@@ -80,9 +102,9 @@ func groupMap(path string, group *Group, root *yaml.Node) ([]*yaml.Node, error) 
 	return rawDirectives, nil
 }
 
-// groupSetting handles one top-level key of a map-shaped group file
+// parseSetting applies one top-level key of a map-shaped group file
 // other than `directives:`.
-func groupSetting(path string, group *Group, key string, value *yaml.Node) error {
+func (group *Group) parseSetting(path, key string, value *yaml.Node) error {
 	switch key {
 	case "description":
 		if value.Tag != tagString {

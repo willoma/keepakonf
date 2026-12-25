@@ -6,10 +6,6 @@ package config
 import (
 	"io"
 	"os"
-
-	"go.yaml.in/yaml/v4"
-
-	"github.com/willoma/keepakonf/internal/directive"
 )
 
 // Config is the resolved configuration: the groups in run order.
@@ -18,24 +14,6 @@ type Config struct {
 	Dir string
 	// Groups in run order (`depends` topological, alphabetical tiebreak).
 	Groups []*Group
-}
-
-// Group is one top-level `*.yaml` file in the config directory.
-type Group struct {
-	// Name is the file stem — the group's name.
-	Name        string
-	Description string
-	// Depends lists the group names this group depends on (ordering +
-	// requirement).
-	Depends []string
-	// Defaults holds the group's default arguments — its top-level keys
-	// other than the reserved ones. Stored raw; consumed by the cascade.
-	Defaults *Scope
-	// When is the raw envelope condition — parsed by the when ticket;
-	// conjoins with each directive's own `when`.
-	When *yaml.Node
-	// Directives in declared order.
-	Directives []*directive.Directive
 }
 
 // Load loads the config directory from its standard location.
