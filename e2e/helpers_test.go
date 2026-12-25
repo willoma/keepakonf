@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -12,22 +13,26 @@ import (
 	. "github.com/onsi/gomega/success"
 )
 
-// keepakonf runs the binary to completion and returns the finished
-// session. For specs that don't need an isolated config dir.
-func keepakonf(args ...string) *gexec.Session {
+// runKeepakonfWithExitCode runs the binary isolated in a fresh config
+// root — a temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits
+// with code. files, when non-nil, is written under <tmp>/keepakonf
+// before the run (keepakonf.yaml is just one more key); nil leaves no
+// config dir. The returned session is finished — assert its output.
+func runKeepakonfWithExitCode(code int, files map[string]string, args ...string) *gexec.Session {
 	GinkgoHelper()
 
-	session := Successfully(gexec.Start(exec.Command(binPath, args...), GinkgoWriter, GinkgoWriter))
+	xdg := GinkgoT().TempDir()
 
-	Eventually(session).Should(gexec.Exit())
+	if files != nil {
+		dir := filepath.Join(xdg, "keepakonf")
+		Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
 
-	return session
-}
-
-// keepakonfIn runs the binary with XDG_CONFIG_HOME and HOME pointed at
-// xdg — checks and applies stay in the temp dir.
-func keepakonfIn(xdg string, args ...string) *gexec.Session {
-	GinkgoHelper()
+		for name, content := range files {
+			path := filepath.Join(dir, name)
+			Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
+		}
+	}
 
 	cmd := exec.Command(binPath, args...)
 
@@ -37,29 +42,21 @@ func keepakonfIn(xdg string, args ...string) *gexec.Session {
 	)
 	session := Successfully(gexec.Start(cmd, GinkgoWriter, GinkgoWriter))
 
-	Eventually(session).Should(gexec.Exit())
+	Eventually(session).Should(gexec.Exit(code))
 
 	return session
 }
 
-// confdir creates <xdg>/keepakonf with an empty keepakonf.yaml and
-// returns its path.
-func confdir(xdg string) string {
-	GinkgoHelper()
+// envValue extracts name's value from the env a session's command ran
+// with — "" when unset.
+func envValue(session *gexec.Session, name string) string {
+	for _, entry := range session.Command.Env {
+		if v, ok := strings.CutPrefix(entry, name+"="); ok {
+			return v
+		}
+	}
 
-	dir := filepath.Join(xdg, "keepakonf")
-	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
-
-	write(dir, "keepakonf.yaml", "")
-
-	return dir
-}
-
-// write drops a file into dir.
-func write(dir, name, content string) {
-	GinkgoHelper()
-
-	Expect(os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644)).To(Succeed())
+	return ""
 }
 
 // fileGroup is a single-directive group file body.
