@@ -7,8 +7,6 @@ import (
 	"slices"
 
 	"go.yaml.in/yaml/v4"
-
-	"github.com/willoma/keepakonf/internal/directive/file"
 )
 
 // Directive types known to the schema but landing in a later version.
@@ -24,7 +22,7 @@ type Directive struct {
 	// Type discriminates the kind.
 	Type string
 	// File is the parsed `type: file` payload — nil for other types.
-	File *file.File
+	File *File
 }
 
 // parseError locates a malformed directive — group name and list index —
@@ -100,10 +98,10 @@ func scanEnvelope(
 // parseKind validates the type and parses its arguments.
 func parseKind(
 	group string, index int, dtype string, args map[string]*yaml.Node,
-) (*file.File, error) {
+) (*File, error) {
 	switch {
 	case dtype == "file":
-		parsed, err := file.Parse(args)
+		parsed, err := parseFile(args)
 		if err != nil {
 			return nil, &parseError{group, index, err.Error()}
 		}

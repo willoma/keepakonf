@@ -6,7 +6,6 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
-	"github.com/willoma/keepakonf/internal/directive/file"
 )
 
 // node parses a YAML document into its root node.
@@ -49,7 +48,7 @@ var _ = Describe("Parsing a directive", func() {
 				HaveField("When", BeNil()),
 				HaveField("File", And(
 					Not(BeNil()),
-					HaveField("Target", Equal(file.HomeTarget{Rel: ".x"})),
+					HaveField("Target", Equal(directive.HomeTarget{Rel: ".x"})),
 					HaveField("Content", Equal([]byte("hi"))),
 				)),
 			))

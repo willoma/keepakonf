@@ -1,6 +1,4 @@
-// Package file parses the `file` directive — a full copy, user scope or
-// system scope.
-package file
+package directive
 
 import (
 	"fmt"
@@ -51,30 +49,30 @@ var pendingArgs = []string{ //nolint:gochecknoglobals // read-only lookup table
 	"source", "mode", "user", "group",
 }
 
-// parseError is a malformed `file` directive argument.
-type parseError struct {
+// fileError is a malformed `file` directive argument.
+type fileError struct {
 	msg string
 }
 
-func (e *parseError) Error() string { return e.msg }
+func (e *fileError) Error() string { return e.msg }
 
-func errorf(format string, args ...any) error {
-	return &parseError{msg: fmt.Sprintf(format, args...)}
+func fileErrorf(format string, args ...any) error {
+	return &fileError{msg: fmt.Sprintf(format, args...)}
 }
 
-// Parse validates the arguments of a `type: file` directive.
-func Parse(args map[string]*yaml.Node) (*File, error) {
+// parseFile validates the arguments of a `type: file` directive.
+func parseFile(args map[string]*yaml.Node) (*File, error) {
 	if err := validateArgs(args); err != nil {
 		return nil, err
 	}
 
 	rawNode, found := args["path"]
 	if !found {
-		return nil, errorf("'file' requires 'path'")
+		return nil, fileErrorf("'file' requires 'path'")
 	}
 
 	if rawNode.Tag != "!!str" {
-		return nil, errorf("'path' must be a string")
+		return nil, fileErrorf("'path' must be a string")
 	}
 
 	target, err := resolve(rawNode.Value)
@@ -99,10 +97,10 @@ func validateArgs(args map[string]*yaml.Node) error {
 		}
 
 		if slices.Contains(reservedArgs, key) || slices.Contains(pendingArgs, key) {
-			return errorf("file argument '%s' is not implemented in this version", key)
+			return fileErrorf("file argument '%s' is not implemented in this version", key)
 		}
 
-		return errorf("unrecognized argument '%s' for type 'file'", key)
+		return fileErrorf("unrecognized argument '%s' for type 'file'", key)
 	}
 
 	return nil
@@ -111,12 +109,12 @@ func validateArgs(args map[string]*yaml.Node) error {
 func parseContent(args map[string]*yaml.Node) ([]byte, error) {
 	node, found := args["content"]
 	if !found {
-		return nil, errorf("'file' requires 'content'")
+		return nil, fileErrorf("'file' requires 'content'")
 	}
 
 	content, isScalar := scalar(node)
 	if !isScalar {
-		return nil, errorf("'content' must be a scalar")
+		return nil, fileErrorf("'content' must be a scalar")
 	}
 
 	return []byte(content), nil
@@ -156,7 +154,7 @@ func resolve(raw string) (Target, error) {
 	}
 
 	if named != "" {
-		return nil, errorf("'~user' paths are not implemented in this version")
+		return nil, fileErrorf("'~user' paths are not implemented in this version")
 	}
 
 	return HomeTarget{Rel: cleaned}, nil
@@ -195,7 +193,7 @@ func cleanRelative(rel string) (string, error) {
 		case "", ".":
 		case "..":
 			if len(parts) == 0 {
-				return "", errorf("'path' escapes the target user's home")
+				return "", fileErrorf("'path' escapes the target user's home")
 			}
 
 			parts = parts[:len(parts)-1]
@@ -205,7 +203,7 @@ func cleanRelative(rel string) (string, error) {
 	}
 
 	if len(parts) == 0 {
-		return "", errorf("'path' must not be empty")
+		return "", fileErrorf("'path' must not be empty")
 	}
 
 	return strings.Join(parts, "/"), nil
