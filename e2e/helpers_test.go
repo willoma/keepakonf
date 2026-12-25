@@ -61,7 +61,10 @@ func envValue(session *gexec.Session, name string) string {
 	return ""
 }
 
-// fileGroup is a single-directive group file body.
+// fileGroup is a single-directive group file body — scaffolding for the
+// file-directive ticket (#74), unused until it lands.
+//
+//nolint:unused // scaffolding for #74
 func fileGroup(path, content string) string {
 	return "- type: file\n  path: " + path + "\n  content: " + content + "\n"
 }
@@ -69,6 +72,8 @@ func fileGroup(path, content string) string {
 // A fake `sudo` — logs its argv, skips its own leading flags, execs the
 // rest. The helper ends up running unprivileged but through the real
 // protocol; %s becomes the argv log's path.
+//
+//nolint:unused // scaffolding for #82 via sudoOnlyDir
 const fakeSudoScript = `#!/bin/sh
 printf '%%s\n' "$@" >> "%s"
 while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
@@ -76,7 +81,10 @@ exec "$@"
 `
 
 // sudoOnlyDir returns a tempdir usable as PATH holding only the fake
-// sudo; argv.log inside records invocations.
+// sudo; argv.log inside records invocations. Scaffolding for the
+// system-scope elevation ticket (#82), unused until it lands.
+//
+//nolint:unused // scaffolding for #82
 func sudoOnlyDir() string {
 	GinkgoHelper()
 

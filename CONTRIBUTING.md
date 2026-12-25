@@ -12,6 +12,13 @@ cargo clippy -- -D warnings
 cargo test
 ```
 
+## Agent skills
+
+Agent skills are managed with [Skills Manager](https://skillsmanager.dev/)
+— it deploys them into `.agents/skills/`, which is deliberately
+untracked. The skills used on this repo are listed in
+[docs/skills.md](docs/skills.md).
+
 ## Releasing
 
 Maintainer only. From a clean `main` with green CI:

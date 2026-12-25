@@ -14,6 +14,10 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 
 Specs use Ginkgo + Gomega; node names must form readable sentences. See `docs/agents/testing.md`.
 
+### Workflow
+
+How to collaborate: discuss before implementing structural changes; commit + push is the default, hold only when asked. See `docs/agents/workflow.md`.
+
 ### User docs
 
 User-facing documentation lives in `docs/user/` — the mdBook source for https://willoma.github.io/keepakonf (`book.toml` in `docs/`). Prose must use `GLOSSARY.md` vocabulary exactly.
