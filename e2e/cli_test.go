@@ -45,12 +45,12 @@ var _ = Describe("In the CLI surface", func() {
 	)
 
 	Context("when the config is valid", func() {
-		It("reaches the engine stub", func() {
-			// The bare run loads the config directory first, then falls
-			// through to the engine stub.
+		It("runs the check engine and reports conformance", func() {
+			// The bare run loads the config directory first, then checks
+			// every directive — an empty config conforms.
 			Expect(
-				runKeepakonfWithExitCode(2, map[string]string{"keepakonf.yaml": ""}),
-			).To(HaveField("Err.Contents()", ContainSubstring("not implemented")))
+				runKeepakonfWithExitCode(0, map[string]string{"keepakonf.yaml": ""}),
+			).To(HaveField("Out.Contents()", ContainSubstring("everything conforms")))
 		})
 	})
 

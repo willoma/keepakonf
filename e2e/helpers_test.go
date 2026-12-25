@@ -22,22 +22,25 @@ func runKeepakonfWithExitCode(code int, files map[string]string, args ...string)
 	GinkgoHelper()
 
 	xdg := GinkgoT().TempDir()
+
+	if files != nil {
+		writeConfig(xdg, files)
+	}
+
+	return runKeepakonfIn(code, xdg, args...)
+}
+
+// runKeepakonfIn runs the binary isolated in xdg — set as both
+// XDG_CONFIG_HOME and HOME — and asserts it exits with code. The
+// returned session is finished — assert its output.
+func runKeepakonfIn(code int, xdg string, args ...string) *gexec.Session {
+	GinkgoHelper()
+
 	// Setenv replaces the entries in os.Environ (a plain append would
 	// leave duplicates when the runner already exports them); it is
 	// restored after the spec.
 	GinkgoT().Setenv("XDG_CONFIG_HOME", xdg)
 	GinkgoT().Setenv("HOME", xdg)
-
-	if files != nil {
-		dir := filepath.Join(xdg, "keepakonf")
-		Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
-
-		for name, content := range files {
-			path := filepath.Join(dir, name)
-			Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
-			Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
-		}
-	}
 
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = os.Environ()
@@ -47,6 +50,21 @@ func runKeepakonfWithExitCode(code int, files map[string]string, args ...string)
 	Eventually(session).Should(gexec.Exit(code))
 
 	return session
+}
+
+// writeConfig writes config files under <xdg>/keepakonf, creating
+// parent directories.
+func writeConfig(xdg string, files map[string]string) {
+	GinkgoHelper()
+
+	dir := filepath.Join(xdg, "keepakonf")
+	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
+
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
+	}
 }
 
 // envValue extracts name's value from the env a session's command ran

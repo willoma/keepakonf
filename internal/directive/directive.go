@@ -19,6 +19,9 @@ type Env struct {
 type Kind interface {
 	Check(env Env) Verdict
 	Apply(env Env) error
+	// Describe returns the one-line identity for reports — what the
+	// directive manages.
+	Describe(env Env) string
 }
 
 // kindBuilder parses a directive type's arguments into its Kind.
@@ -30,12 +33,49 @@ var kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-onl
 }
 
 // Verdict is the outcome of checking one directive against the live
-// system. The variants land with the check engine ticket.
-type Verdict struct{}
+// system. The unexported verdict method seals the set to this package.
+type Verdict interface {
+	verdict()
+}
+
+// Conforms reports that the live system already matches the expected
+// configuration.
+type Conforms struct{}
+
+func (Conforms) verdict() {}
+
+// Drifted reports that the live system differs — Drift says how.
+type Drifted struct {
+	Drift Drift
+}
+
+func (Drifted) verdict() {}
+
+// Failed reports that the live state couldn't be determined — not
+// drift; never aborts the survey.
+type Failed struct {
+	Message string
+}
+
+func (Failed) verdict() {}
+
+// Skipped reports that a `when` condition excluded the directive —
+// never checked, never applied, never counted.
+type Skipped struct{}
+
+func (Skipped) verdict() {}
 
 // Drift describes what differs between the expected configuration and
-// the live system. The shape lands with the check engine ticket.
-type Drift struct{}
+// the live system.
+type Drift struct {
+	// Summary is the one-line description for the report.
+	Summary string
+	// Live is the live content as read at check time, for `-v` diffs;
+	// nil when the target is absent or not textual.
+	Live *string
+	// Expected is the expected content, for `-v` diffs.
+	Expected *string
+}
 
 // Directive is a parsed directive — the unit of the expected
 // configuration. The `type` key discriminates; Kind carries the parsed
@@ -53,6 +93,12 @@ type Directive struct {
 // Check checks the live system against this directive.
 func (d *Directive) Check(env Env) Verdict {
 	return d.Kind.Check(env)
+}
+
+// Describe returns the one-line identity for reports — what the
+// directive manages.
+func (d *Directive) Describe(env Env) string {
+	return d.Kind.Describe(env)
 }
 
 // Apply mutates the live system toward this directive. Only meaningful

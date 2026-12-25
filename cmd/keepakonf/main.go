@@ -41,6 +41,10 @@ func run(ctx context.Context, argv []string, stdin io.Reader, stdout, stderr io.
 			return 130 // terminated by signal — 128 + SIGINT
 		}
 
+		if errors.Is(err, errDrifted) {
+			return 1
+		}
+
 		root.PrintErrf("keepakonf: %v\n", err)
 
 		return 2

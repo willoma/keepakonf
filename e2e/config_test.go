@@ -6,9 +6,9 @@ import (
 )
 
 // Driven through the bare run — loading errors exit 2; a clean load
-// then hits the engine stub ("not implemented"), which doubles as the
-// "load succeeded" marker until the run ticket lands. Group *ordering*
-// is covered by unit specs — nothing prints groups yet.
+// proceeds to the check engine, which reports conformance on the empty
+// configs these specs use. Group *ordering* is covered by unit specs —
+// check specs live in run_test.go.
 var _ = Describe("Loading the configuration", func() {
 	Context("when the config directory is missing", func() {
 		It("fails, naming the missing directory", func() {
@@ -53,12 +53,12 @@ var _ = Describe("Loading the configuration", func() {
 	Context("when a subdirectory holds payload files", func() {
 		It("ignores the payload", func() {
 			Expect(
-				runKeepakonfWithExitCode(2, map[string]string{
+				runKeepakonfWithExitCode(0, map[string]string{
 					"keepakonf.yaml":    "",
 					"base.yaml":         "[]\n",
 					"files/payload.txt": "x\n",
 				}),
-			).To(HaveField("Err.Contents()", ContainSubstring("not implemented")))
+			).To(HaveField("Out.Contents()", ContainSubstring("everything conforms")))
 		})
 	})
 
@@ -157,13 +157,12 @@ var _ = Describe("Loading the configuration", func() {
 
 	DescribeTable("when keepakonf.yaml has a tolerated quirk",
 		func(content, expected string) {
+			// The exit-0 assertion doubles as the "load succeeded" marker.
 			Expect(
-				runKeepakonfWithExitCode(2, map[string]string{"keepakonf.yaml": content}),
+				runKeepakonfWithExitCode(0, map[string]string{"keepakonf.yaml": content}),
 			).To(HaveField("Err.Contents()", And(
 				ContainSubstring("keepakonf: warning:"),
 				ContainSubstring(expected),
-				// Load succeeded — the run then hit the engine stub.
-				ContainSubstring("not implemented"),
 			)))
 		},
 		Entry("warns about an unknown key but loads", "future_key: 1\n", "unknown key 'future_key'"),

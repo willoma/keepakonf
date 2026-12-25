@@ -77,9 +77,19 @@ var _ = Describe("Parsing a directive", func() {
 
 	Context("when invoking check or apply", func() {
 		It("delegates check to the file kind", func() {
+			home := GinkgoT().TempDir()
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Check(directive.Env{Home: "/home/willow"})).To(Equal(directive.Verdict{}))
+			Expect(parsed.Check(directive.Env{Home: home})).To(And(
+				BeAssignableToTypeOf(directive.Drifted{}),
+				HaveField("Drift.Summary", Equal("missing")),
+			))
+		})
+
+		It("delegates describe to the file kind", func() {
+			parsed, err := parseFile("path: x\ncontent: y\n")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(Equal("/home/willow/x"))
 		})
 
 		It("delegates apply to the file kind", func() {

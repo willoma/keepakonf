@@ -62,6 +62,7 @@ linters:
       allow:
         - error
         - github.com/willoma/keepakonf/internal/directive.Kind
+        - github.com/willoma/keepakonf/internal/directive.Verdict
     nolintlint:
       require-explanation: true
       require-specific: true

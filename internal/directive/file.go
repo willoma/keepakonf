@@ -2,9 +2,12 @@ package directive
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/willoma/keepakonf/internal/fsops"
 )
 
 // File is a parsed `type: file` directive.
@@ -15,16 +18,47 @@ type File struct {
 	Content []byte
 }
 
-// Check checks the live system against the directive. The check engine
-// ticket implements it.
-func (*File) Check(_ Env) Verdict {
-	return Verdict{}
+// Check checks existence plus byte-exact content at the managed path.
+// System targets are checked locally until the elevation tickets route
+// them through the helper.
+func (file *File) Check(env Env) Verdict {
+	return verdictOf(fsops.CheckTarget(file.abs(env.Home), file.Content))
+}
+
+// Describe returns the one-line identity for reports — the absolute
+// managed path.
+func (file *File) Describe(env Env) string {
+	return file.abs(env.Home)
 }
 
 // Apply mutates the live system toward the directive. The apply engine
 // ticket implements it.
 func (*File) Apply(_ Env) error {
 	return nil
+}
+
+// abs returns the absolute managed path — the home-relative path under
+// home, or the absolute path itself for system-scope targets.
+func (file *File) abs(home string) string {
+	return file.Target.abs(home)
+}
+
+// verdictOf maps an fsops check result to the directive verdict.
+func verdictOf(result fsops.Result) Verdict {
+	switch result.Status {
+	case fsops.Drifted:
+		return Drifted{Drift: Drift{
+			Summary:  result.Summary,
+			Live:     result.Live,
+			Expected: result.Expected,
+		}}
+	case fsops.Failed:
+		return Failed{Message: result.Summary}
+	case fsops.Conforms:
+		return Conforms{}
+	default:
+		return Failed{Message: fmt.Sprintf("unknown check status %d", result.Status)}
+	}
 }
 
 // resolveTarget validates and normalizes `path:` into the file's
@@ -74,7 +108,8 @@ func (file *File) parseContent(args map[string]*yaml.Node) error {
 
 // Target is where a `file` directive lands.
 type Target interface {
-	target()
+	// abs returns the absolute managed path under home.
+	abs(home string) string
 }
 
 // HomeTarget is a path under the target user's home — user scope.
@@ -83,7 +118,9 @@ type HomeTarget struct {
 	Rel string
 }
 
-func (HomeTarget) target() {}
+func (target HomeTarget) abs(home string) string {
+	return filepath.Join(home, target.Rel)
+}
 
 // SystemTarget is an absolute path — system scope. Check and apply run
 // locally until the elevation tickets route them through the helper.
@@ -92,7 +129,9 @@ type SystemTarget struct {
 	Path string
 }
 
-func (SystemTarget) target() {}
+func (target SystemTarget) abs(string) string {
+	return target.Path
+}
 
 // buildFile validates the arguments of a `type: file` directive.
 func buildFile(args map[string]*yaml.Node) (Kind, error) {

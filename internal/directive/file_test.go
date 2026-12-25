@@ -1,6 +1,9 @@
 package directive_test
 
 import (
+	"os"
+	"path/filepath"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -117,4 +120,60 @@ var _ = Describe("Parsing a file directive", func() {
 		Entry("rejects 'depends'", "depends"),
 		Entry("rejects 'defaults'", "defaults"),
 	)
+})
+
+var _ = Describe("Checking a file directive", func() {
+	It("conforms when the live file matches the content", func() {
+		home := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(home, ".x"), []byte("hi"), 0o644)).To(Succeed())
+
+		parsed, err := parseFile("path: .x\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Check(directive.Env{Home: home})).To(Equal(directive.Conforms{}))
+	})
+
+	It("drifts when the live file differs, carrying both contents", func() {
+		home := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(home, ".x"), []byte("actual"), 0o644)).To(Succeed())
+
+		parsed, err := parseFile("path: .x\ncontent: wanted\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Check(directive.Env{Home: home})).To(And(
+			BeAssignableToTypeOf(directive.Drifted{}),
+			HaveField("Drift.Summary", Equal("content differs")),
+			HaveField("Drift.Live", HaveValue(Equal("actual"))),
+			HaveField("Drift.Expected", HaveValue(Equal("wanted"))),
+		))
+	})
+
+	It("fails when a directory sits at the managed path", func() {
+		home := GinkgoT().TempDir()
+		Expect(os.Mkdir(filepath.Join(home, ".x"), 0o755)).To(Succeed())
+
+		parsed, err := parseFile("path: .x\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Check(directive.Env{Home: home})).To(And(
+			BeAssignableToTypeOf(directive.Failed{}),
+			HaveField("Message", ContainSubstring("is a directory")),
+		))
+	})
+
+	It("describes a home target as its absolute path", func() {
+		parsed, err := parseFile("path: .config/x\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(
+			Equal("/home/willow/.config/x"),
+		)
+	})
+
+	It("describes a system target as itself", func() {
+		parsed, err := parseFile("path: /etc/fstab\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(Equal("/etc/fstab"))
+	})
 })
