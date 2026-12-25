@@ -31,10 +31,14 @@ plan, or a question about it, is not approval.
   commit yet"); a hold stands until lifted — typically while they review
   a structural change locally. Absent an explicit hold, keep committing
   and pushing.
-- A hold on an open PR also means converting it to a draft
-  (`gh pr convert-to-draft`) — the merge button stays disabled while
-  fixes are pending. Mark it ready (`gh pr ready`) once the user
-  approves the changes and the fixes are pushed.
+- While a PR is open, any hold — whether "do not commit", "no commit",
+  "commit, do not push", "commit no push", or a PR-specific hold
+  — means converting it to a draft immediately (`gh pr ready --undo`);
+  the merge button stays disabled while changes are pending.
+  Mark it ready (`gh pr ready`) after pushing — asking to push while a PR
+  is open is approval to ship; keep it draft only when the user asks. A
+  hold placed after a PR was marked ready converts it back to a draft. A
+  hold on a branch with no PR yet needs no draft action.
 - Before claiming green: `go test ./...` and `make lint`.
 
 ## Shipping a branch
