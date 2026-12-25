@@ -9,21 +9,25 @@ import (
 // then hits the engine stub ("not implemented"), which doubles as the
 // "load succeeded" marker until the run ticket lands. Group *ordering*
 // is covered by unit specs — nothing prints groups yet.
-var _ = Describe("config loading", func() {
-	It("errors when the config directory is missing", func() {
-		// nil files — no config dir is created.
-		Expect(
-			runKeepakonfWithExitCode(2, nil),
-		).To(HaveField("Err.Contents()", ContainSubstring("config directory not found")))
+var _ = Describe("Loading the configuration", func() {
+	Context("when the config directory is missing", func() {
+		It("fails, naming the missing directory", func() {
+			// nil files — no config dir is created.
+			Expect(
+				runKeepakonfWithExitCode(2, nil),
+			).To(HaveField("Err.Contents()", ContainSubstring("config directory not found")))
+		})
 	})
 
-	It("errors when keepakonf.yaml is missing", func() {
-		Expect(
-			runKeepakonfWithExitCode(2, map[string]string{"a.yaml": "[]\n"}),
-		).To(HaveField("Err.Contents()", ContainSubstring("keepakonf.yaml")))
+	Context("when keepakonf.yaml is missing", func() {
+		It("fails, naming the missing file", func() {
+			Expect(
+				runKeepakonfWithExitCode(2, map[string]string{"a.yaml": "[]\n"}),
+			).To(HaveField("Err.Contents()", ContainSubstring("keepakonf.yaml")))
+		})
 	})
 
-	DescribeTable("errors on file-shape violations with exit 2",
+	DescribeTable("when a config file is malformed",
 		func(name, content, expected string) {
 			Expect(
 				runKeepakonfWithExitCode(2, map[string]string{
@@ -32,75 +36,83 @@ var _ = Describe("config loading", func() {
 				}),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
-		Entry("when a group file uses .yml", "base.yml", "[]\n", "rename"),
-		Entry("when a top-level file is not YAML", "notes.txt", "hi\n", "top level"),
-		Entry("when a group file holds invalid YAML", "a.yaml", "- [unclosed\n", "invalid YAML"),
-		Entry("when directives is not a list", "a.yaml", "directives: nope\n", "'directives' must be a list"),
-		Entry("when a directive is not a map", "a.yaml", "- just a string\n", "expected a map"),
-		Entry("when a directive lacks type", "a.yaml", "- path: .x\n  content: hi\n", "missing required 'type'"),
-		Entry("when a directive uses reserved type 'package'", "a.yaml", "- type: package\n", "not implemented"),
-		Entry("when a directive uses reserved type 'dconf'", "a.yaml", "- type: dconf\n", "not implemented"),
-		Entry("when a directive type is unknown", "a.yaml", "- type: bogus\n", "unknown directive type 'bogus'"),
-		Entry("when a group file is a scalar", "a.yaml", "nope\n", "expected a list of directives or a map"),
-		Entry("when a group file has a non-string key", "a.yaml", "1: x\n", "non-string key"),
-		Entry("when a group file sets a reserved default", "a.yaml", "type: file\n", "reserved"),
+		Entry("rejects a group file using .yml", "base.yml", "[]\n", "rename"),
+		Entry("rejects a non-YAML top-level file", "notes.txt", "hi\n", "top level"),
+		Entry("rejects a group file holding invalid YAML", "a.yaml", "- [unclosed\n", "invalid YAML"),
+		Entry("rejects non-list directives", "a.yaml", "directives: nope\n", "'directives' must be a list"),
+		Entry("rejects a non-map directive", "a.yaml", "- just a string\n", "expected a map"),
+		Entry("rejects a directive lacking type", "a.yaml", "- path: .x\n  content: hi\n", "missing required 'type'"),
+		Entry("rejects reserved type 'package'", "a.yaml", "- type: package\n", "not implemented"),
+		Entry("rejects reserved type 'dconf'", "a.yaml", "- type: dconf\n", "not implemented"),
+		Entry("rejects an unknown directive type", "a.yaml", "- type: bogus\n", "unknown directive type 'bogus'"),
+		Entry("rejects a scalar group file", "a.yaml", "nope\n", "expected a list of directives or a map"),
+		Entry("rejects a non-string group key", "a.yaml", "1: x\n", "non-string key"),
+		Entry("rejects a reserved group default", "a.yaml", "type: file\n", "reserved"),
 	)
 
-	It("ignores subdirectory payloads", func() {
-		Expect(
-			runKeepakonfWithExitCode(2, map[string]string{
-				"keepakonf.yaml":    "",
-				"base.yaml":         "[]\n",
-				"files/payload.txt": "x\n",
-			}),
-		).To(HaveField("Err.Contents()", ContainSubstring("not implemented")))
+	Context("when a subdirectory holds payload files", func() {
+		It("ignores the payload", func() {
+			Expect(
+				runKeepakonfWithExitCode(2, map[string]string{
+					"keepakonf.yaml":    "",
+					"base.yaml":         "[]\n",
+					"files/payload.txt": "x\n",
+				}),
+			).To(HaveField("Err.Contents()", ContainSubstring("not implemented")))
+		})
 	})
 
-	It("rejects an unknown dependency", func() {
-		Expect(
-			runKeepakonfWithExitCode(2, map[string]string{
-				"keepakonf.yaml": "",
-				"a.yaml":         "depends: nope\ndirectives: []\n",
-			}),
-		).To(HaveField("Err.Contents()", ContainSubstring("unknown dependency 'nope'")))
+	Context("when a group depends on an unknown group", func() {
+		It("fails, naming the dependency", func() {
+			Expect(
+				runKeepakonfWithExitCode(2, map[string]string{
+					"keepakonf.yaml": "",
+					"a.yaml":         "depends: nope\ndirectives: []\n",
+				}),
+			).To(HaveField("Err.Contents()", ContainSubstring("unknown dependency 'nope'")))
+		})
 	})
 
-	It("rejects a dependency cycle", func() {
-		Expect(
-			runKeepakonfWithExitCode(2, map[string]string{
-				"keepakonf.yaml": "",
-				"a.yaml":         "depends: b\n",
-				"b.yaml":         "depends: a\n",
-			}),
-		).To(HaveField("Err.Contents()", ContainSubstring("cycle")))
+	Context("when groups depend cyclically", func() {
+		It("fails, naming the cycle", func() {
+			Expect(
+				runKeepakonfWithExitCode(2, map[string]string{
+					"keepakonf.yaml": "",
+					"a.yaml":         "depends: b\n",
+					"b.yaml":         "depends: a\n",
+				}),
+			).To(HaveField("Err.Contents()", ContainSubstring("cycle")))
+		})
 	})
 
-	It("names path, group and index in directive errors", func() {
-		Expect(
-			runKeepakonfWithExitCode(2, map[string]string{
-				"keepakonf.yaml": "",
-				"base.yaml":      "- type: file\n  path: .x\n  content: hi\n- type: bogus\n",
-			}),
-		).To(HaveField("Err.Contents()", And(
-			ContainSubstring("base.yaml"),
-			ContainSubstring("group 'base'"),
-			ContainSubstring("directive #1"),
-		)))
+	Context("when a directive is malformed", func() {
+		It("names the path, group and index", func() {
+			Expect(
+				runKeepakonfWithExitCode(2, map[string]string{
+					"keepakonf.yaml": "",
+					"base.yaml":      "- type: file\n  path: .x\n  content: hi\n- type: bogus\n",
+				}),
+			).To(HaveField("Err.Contents()", And(
+				ContainSubstring("base.yaml"),
+				ContainSubstring("group 'base'"),
+				ContainSubstring("directive #1"),
+			)))
+		})
 	})
 
-	DescribeTable("tool-config violations exit 2",
+	DescribeTable("when keepakonf.yaml is malformed",
 		func(content, expected string) {
 			Expect(
 				runKeepakonfWithExitCode(2, map[string]string{"keepakonf.yaml": content}),
 			).To(HaveField("Err.Contents()", ContainSubstring(expected)))
 		},
-		Entry("when keepakonf.yaml is not a map", "- x\n", "expected a YAML map"),
-		Entry("when defaults is not a map", "defaults: nope\n", "'defaults:' must be a map"),
-		Entry("when a default uses a reserved name", "defaults: {type: file}\n", "reserved"),
-		Entry("when keepakonf.yaml holds invalid YAML", "a: [unclosed\n", "invalid YAML"),
+		Entry("rejects a non-map document", "- x\n", "expected a YAML map"),
+		Entry("rejects non-map defaults", "defaults: nope\n", "'defaults:' must be a map"),
+		Entry("rejects a reserved default name", "defaults: {type: file}\n", "reserved"),
+		Entry("rejects invalid YAML", "a: [unclosed\n", "invalid YAML"),
 	)
 
-	DescribeTable("warnings load anyway",
+	DescribeTable("when keepakonf.yaml has a tolerated quirk",
 		func(content, expected string) {
 			Expect(
 				runKeepakonfWithExitCode(2, map[string]string{"keepakonf.yaml": content}),
@@ -111,8 +123,8 @@ var _ = Describe("config loading", func() {
 				ContainSubstring("not implemented"),
 			)))
 		},
-		Entry("when keepakonf.yaml has an unknown key", "future_key: 1\n", "unknown key 'future_key'"),
-		Entry("when remote is not a string", "remote: 5\n", "'remote' should be a string"),
-		Entry("when the version stamp is newer", "version: '99.0.0'\n", "99.0.0"),
+		Entry("warns about an unknown key but loads", "future_key: 1\n", "unknown key 'future_key'"),
+		Entry("warns about a non-string remote but loads", "remote: 5\n", "'remote' should be a string"),
+		Entry("warns about a newer version stamp but loads", "version: '99.0.0'\n", "99.0.0"),
 	)
 })

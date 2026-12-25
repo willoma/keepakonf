@@ -11,7 +11,7 @@ import (
 	"github.com/willoma/keepakonf/internal/contextvars"
 )
 
-var _ = Describe("GatherFrom", func() {
+var _ = Describe("Gathering context vars from explicit paths", func() {
 	var dir string
 
 	write := func(name, content string) string {
@@ -25,113 +25,135 @@ var _ = Describe("GatherFrom", func() {
 		dir = GinkgoT().TempDir()
 	})
 
-	It("reads os-release keys, stripping quotes", func() {
-		osRelease := write("os-release", "NAME=\"Arch Linux\"\nID=arch\nVERSION_ID=2025.11\nVERSION_CODENAME=\"rolling\"\n")
+	Context("when os-release holds quoted values", func() {
+		It("reads the keys, stripping the quotes", func() {
+			osRelease := write("os-release", "NAME=\"Arch Linux\"\nID=arch\nVERSION_ID=2025.11\nVERSION_CODENAME=\"rolling\"\n")
 
-		ctx := contextvars.GatherFrom("missing", osRelease)
+			ctx := contextvars.GatherFrom("missing", osRelease)
 
-		Expect(&ctx).To(And(
-			HaveField("Distrib", Equal("arch")),
-			HaveField("Version", Equal("2025.11")),
-			HaveField("Codename", Equal("rolling")),
-		))
+			Expect(&ctx).To(And(
+				HaveField("Distrib", Equal("arch")),
+				HaveField("Version", Equal("2025.11")),
+				HaveField("Codename", Equal("rolling")),
+			))
+		})
 	})
 
-	It("falls back to the next os-release file when the first lacks the key", func() {
-		first := write("os-release", "NAME=Foo\n")
-		second := write("os-release2", "ID=debian\n")
+	Context("when the first os-release file lacks a key", func() {
+		It("falls back to the next file", func() {
+			first := write("os-release", "NAME=Foo\n")
+			second := write("os-release2", "ID=debian\n")
 
-		ctx := contextvars.GatherFrom("missing", first, second)
+			ctx := contextvars.GatherFrom("missing", first, second)
 
-		Expect(ctx.Distrib).To(Equal("debian"))
+			Expect(ctx.Distrib).To(Equal("debian"))
+		})
 	})
 
-	It("skips a missing os-release file entirely", func() {
-		second := write("os-release2", "ID=debian\n")
+	Context("when an os-release file is missing", func() {
+		It("moves on to the next", func() {
+			second := write("os-release2", "ID=debian\n")
 
-		ctx := contextvars.GatherFrom("missing", filepath.Join(dir, "absent"), second)
+			ctx := contextvars.GatherFrom("missing", filepath.Join(dir, "absent"), second)
 
-		Expect(ctx.Distrib).To(Equal("debian"))
+			Expect(ctx.Distrib).To(Equal("debian"))
+		})
 	})
 
-	It("falls back to ID for family when ID_LIKE is absent", func() {
-		osRelease := write("os-release", "ID=arch\n")
+	Context("when ID_LIKE is absent", func() {
+		It("falls back to ID for family", func() {
+			osRelease := write("os-release", "ID=arch\n")
 
-		ctx := contextvars.GatherFrom("missing", osRelease)
+			ctx := contextvars.GatherFrom("missing", osRelease)
 
-		Expect(ctx.Family).To(Equal("arch"))
+			Expect(ctx.Family).To(Equal("arch"))
+		})
 	})
 
-	It("uses ID_LIKE verbatim for family, including multi-value lists", func() {
-		osRelease := write("os-release", "ID=ubuntu\nID_LIKE=\"debian rhel\"\n")
+	Context("when ID_LIKE lists several families", func() {
+		It("reports the list verbatim for family", func() {
+			osRelease := write("os-release", "ID=ubuntu\nID_LIKE=\"debian rhel\"\n")
 
-		ctx := contextvars.GatherFrom("missing", osRelease)
+			ctx := contextvars.GatherFrom("missing", osRelease)
 
-		Expect(ctx.Family).To(Equal("debian rhel"))
+			Expect(ctx.Family).To(Equal("debian rhel"))
+		})
 	})
 
-	It("reads the hostname and trims whitespace", func() {
-		host := write("hostname", "desk\n")
+	Context("when the hostname file has trailing whitespace", func() {
+		It("reads the hostname trimmed", func() {
+			host := write("hostname", "desk\n")
 
-		ctx := contextvars.GatherFrom(host, "missing")
+			ctx := contextvars.GatherFrom(host, "missing")
 
-		Expect(ctx.Hostname).To(Equal("desk"))
+			Expect(ctx.Hostname).To(Equal("desk"))
+		})
 	})
 
-	It("reports the platform and architecture from the runtime", func() {
-		ctx := contextvars.GatherFrom("missing", "also-missing")
+	Context("when gathering the platform", func() {
+		It("reports the runtime's os and arch", func() {
+			ctx := contextvars.GatherFrom("missing", "also-missing")
 
-		Expect(&ctx).To(And(
-			HaveField("Arch", Equal(runtime.GOARCH)),
-			HaveField("Os", Not(BeEmpty())),
-		))
+			Expect(&ctx).To(And(
+				HaveField("Arch", Equal(runtime.GOARCH)),
+				HaveField("Os", Not(BeEmpty())),
+			))
+		})
 	})
 
-	It("degrades undeterminable values to the empty string", func() {
-		ctx := contextvars.GatherFrom("missing", "also-missing")
+	Context("when a var cannot be determined", func() {
+		It("degrades to the empty string", func() {
+			ctx := contextvars.GatherFrom("missing", "also-missing")
 
-		for _, name := range []string{"hostname", "distrib", "family", "version", "codename"} {
-			value, ok := ctx.Var(name)
-			Expect(ok).To(BeTrue(), name+" is a known var")
-			Expect(value).To(BeEmpty(), name+" should be undetermined")
-		}
-	})
-})
-
-var _ = Describe("Var", func() {
-	It("returns each field by name", func() {
-		ctx := contextvars.Context{
-			Hostname: "h", Os: "o", Arch: "a", Distrib: "d", Family: "f",
-			Version: "v", Codename: "c", Confdir: "cfg",
-		}
-
-		for name, expected := range map[string]string{
-			"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
-			"family": "f", "version": "v", "codename": "c", "confdir": "cfg",
-		} {
-			value, ok := ctx.Var(name)
-			Expect(ok).To(BeTrue(), name)
-			Expect(value).To(Equal(expected), name)
-		}
-	})
-
-	It("reports unknown var names", func() {
-		ctx := contextvars.Context{}
-		_, ok := ctx.Var("bogus")
-
-		Expect(ok).To(BeFalse())
+			for _, name := range []string{"hostname", "distrib", "family", "version", "codename"} {
+				value, ok := ctx.Var(name)
+				Expect(ok).To(BeTrue(), name+" is a known var")
+				Expect(value).To(BeEmpty(), name+" should be undetermined")
+			}
+		})
 	})
 })
 
-var _ = Describe("Gather", func() {
-	It("returns a value for every var on a real system", func() {
-		ctx := contextvars.Gather()
+var _ = Describe("Looking up a context var", func() {
+	Context("when a known name is queried", func() {
+		It("returns the field", func() {
+			ctx := contextvars.Context{
+				Hostname: "h", Os: "o", Arch: "a", Distrib: "d", Family: "f",
+				Version: "v", Codename: "c", Confdir: "cfg",
+			}
 
-		for _, name := range []string{
-			"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
-		} {
-			_, ok := ctx.Var(name)
-			Expect(ok).To(BeTrue(), name)
-		}
+			for name, expected := range map[string]string{
+				"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
+				"family": "f", "version": "v", "codename": "c", "confdir": "cfg",
+			} {
+				value, ok := ctx.Var(name)
+				Expect(ok).To(BeTrue(), name)
+				Expect(value).To(Equal(expected), name)
+			}
+		})
+	})
+
+	Context("when an unknown name is queried", func() {
+		It("reports the name as unknown", func() {
+			ctx := contextvars.Context{}
+			_, ok := ctx.Var("bogus")
+
+			Expect(ok).To(BeFalse())
+		})
+	})
+})
+
+var _ = Describe("Gathering context vars", func() {
+	Context("when run on a real system", func() {
+		It("returns a value for every var", func() {
+			ctx := contextvars.Gather()
+
+			for _, name := range []string{
+				"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+			} {
+				_, ok := ctx.Var(name)
+				Expect(ok).To(BeTrue(), name)
+			}
+		})
 	})
 })
