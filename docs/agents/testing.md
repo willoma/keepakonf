@@ -55,3 +55,10 @@ violation (`"rejects a non-string key"`).
   `HaveField("Path", …)`, `*pflag.NotExistError` + `GetSpecifiedName()`,
   sentinel identity for `ErrNoConfigDir`); keep message substrings only
   where the error is untyped or crosses the process boundary (stderr).
+- `Equal` is type-strict: prefer `BeEquivalentTo` when actual and
+  expected differ only incidentally in type (e.g. a `[]byte` buffer vs a
+  `string` literal).
+- Build subprocess env via `GinkgoT().Setenv` plus plain `os.Environ()`,
+  never `append(os.Environ(), "X=y")` — appending leaves a duplicate entry
+  when the CI runner already exports `X`: exec resolves the *last* entry,
+  but anything scanning `cmd.Env` sees the *first* (inherited) value.

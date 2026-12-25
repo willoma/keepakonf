@@ -14,6 +14,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 - **Pull requests**: bodies must link the issue they resolve with `Closes #<n>` — that keyword is what auto-closes the issue on merge; a title mention alone does not. When no issue exists, write `Closes: none` explicitly.
+- **Branch per issue**: `feat/<issue>-<slug>` or `fix/<issue>-<slug>` — the `<issue>-<slug>` tail is GitLab's `%{id}-%{hyphenated-title}` convention for branches created from issues; other prefixes are allowed when a topic fits better (e.g. `port/` while the Rust→Go port was in flight). One PR per issue, squash-merged — the branch's commit list does not survive into `main`.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 

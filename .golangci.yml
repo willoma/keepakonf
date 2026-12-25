@@ -92,15 +92,13 @@ linters:
     generated: strict
     warn-unused: true
     rules:
-      # subprocess helpers, shared table strings, and scaffolding ahead
-      # of the specs that exercise them are normal in spec files
+      # subprocess helpers and shared table strings are normal in spec files
       - path: _test\.go$
         linters:
           - gosec
           - noctx
           - goconst
           - dupl
-          - unused
       # ginkgo/gomega specs are built on dot imports
       - path: _test\.go$
         linters:
