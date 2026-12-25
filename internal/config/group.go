@@ -113,12 +113,7 @@ func (group *Group) parseSetting(path, key string, value *yaml.Node) error {
 
 		group.Description = value.Value
 	case "depends":
-		depends, err := parseDepends(path, value)
-		if err != nil {
-			return err
-		}
-
-		group.Depends = depends
+		return group.parseDepends(path, value)
 	case "when":
 		group.When = value
 	default:
@@ -132,7 +127,8 @@ func (group *Group) parseSetting(path, key string, value *yaml.Node) error {
 	return nil
 }
 
-func parseDepends(path string, value *yaml.Node) ([]string, error) {
+// parseDepends validates `depends:` into the group's dependency names.
+func (group *Group) parseDepends(path string, value *yaml.Node) error {
 	one := func(n *yaml.Node) (string, error) {
 		if n.Tag != tagString {
 			return "", atf(path, "'depends' entries must be group names (strings)")
@@ -143,25 +139,27 @@ func parseDepends(path string, value *yaml.Node) ([]string, error) {
 
 	switch {
 	case isNull(value):
-		return nil, nil
+		group.Depends = nil
 	case value.Kind == yaml.SequenceNode:
 		depends := make([]string, 0, len(value.Content))
 		for _, item := range value.Content {
 			name, err := one(item)
 			if err != nil {
-				return nil, err
+				return err
 			}
 
 			depends = append(depends, name)
 		}
 
-		return depends, nil
+		group.Depends = depends
 	default:
 		name, err := one(value)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		return []string{name}, nil
+		group.Depends = []string{name}
 	}
+
+	return nil
 }

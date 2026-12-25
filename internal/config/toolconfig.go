@@ -47,7 +47,7 @@ func loadToolConfig(dir string, warnw io.Writer) (*Scope, error) {
 			return nil, atf(path, "non-string key in keepakonf.yaml")
 		}
 
-		if err := toolSetting(path, scope, key.Value, value, warnw); err != nil {
+		if err := scope.toolSetting(path, key.Value, value, warnw); err != nil {
 			return nil, err
 		}
 	}
@@ -56,7 +56,7 @@ func loadToolConfig(dir string, warnw io.Writer) (*Scope, error) {
 }
 
 // toolSetting handles one top-level key of keepakonf.yaml.
-func toolSetting(path string, scope *Scope, key string, value *yaml.Node, warnw io.Writer) error {
+func (scope *Scope) toolSetting(path, key string, value *yaml.Node, warnw io.Writer) error {
 	switch key {
 	case "remote":
 		if value.Tag != tagString && !isNull(value) {
@@ -68,7 +68,7 @@ func toolSetting(path string, scope *Scope, key string, value *yaml.Node, warnw 
 				value.Value, version.Version)
 		}
 	case "defaults":
-		return loadDefaults(path, scope, value)
+		return scope.loadDefaults(path, value)
 	default:
 		warnf(warnw, "ignoring unknown key '%s' in keepakonf.yaml", key)
 	}
@@ -77,7 +77,7 @@ func toolSetting(path string, scope *Scope, key string, value *yaml.Node, warnw 
 }
 
 // loadDefaults collects keepakonf.yaml's `defaults:` map into the scope.
-func loadDefaults(path string, scope *Scope, value *yaml.Node) error {
+func (scope *Scope) loadDefaults(path string, value *yaml.Node) error {
 	if value.Kind != yaml.MappingNode {
 		return atf(path, "'defaults:' must be a map")
 	}

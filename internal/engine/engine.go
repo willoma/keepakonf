@@ -28,6 +28,8 @@ type (
 	}
 )
 
+var _ io.WriterTo = GroupOutcome{}
+
 // Check checks every directive in every group — errors never abort the
 // survey.
 func Check(groups []*config.Group, env directive.Env) []GroupOutcome {
@@ -75,13 +77,16 @@ func AllConform(outcomes []GroupOutcome) bool {
 // are hidden.
 func PrintReport(w io.Writer, outcomes []GroupOutcome) {
 	for _, group := range outcomes {
-		printGroupReport(w, group)
+		//nolint:errcheck // best-effort report output — nothing left to do if it fails
+		_, _ = group.WriteTo(w)
 	}
 }
 
-// printGroupReport prints one group's non-conforming directives under
-// its name, when it has any.
-func printGroupReport(w io.Writer, group GroupOutcome) {
+// WriteTo writes the group's non-conforming directives under its name,
+// when it has any — an io.WriterTo for PrintReport.
+func (group GroupOutcome) WriteTo(w io.Writer) (int64, error) {
+	var written int64
+
 	header := false
 
 	for _, outcome := range group.Outcomes {
@@ -90,17 +95,23 @@ func printGroupReport(w io.Writer, group GroupOutcome) {
 		}
 
 		if !header {
-			reportLine(w, group.Name+":")
+			n, err := fmt.Fprintln(w, group.Name+":")
+			written += int64(n)
+
+			if err != nil {
+				return written, fmt.Errorf("writing group report: %w", err)
+			}
 
 			header = true
 		}
 
-		reportLine(w, "  "+outcome.Label+": "+outcome.Verdict.String())
-	}
-}
+		n, err := fmt.Fprintln(w, "  "+outcome.Label+": "+outcome.Verdict.String())
+		written += int64(n)
 
-// reportLine writes one report line — best effort.
-func reportLine(w io.Writer, text string) {
-	//nolint:errcheck // best-effort report output — nothing left to do if it fails
-	_, _ = fmt.Fprintln(w, text)
+		if err != nil {
+			return written, fmt.Errorf("writing outcome report: %w", err)
+		}
+	}
+
+	return written, nil
 }

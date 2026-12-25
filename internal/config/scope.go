@@ -30,8 +30,8 @@ func newScope(site string) *Scope {
 }
 
 // set inserts a default — used by scope construction and tests.
-func (s *Scope) set(name string, value *yaml.Node) {
-	s.values[name] = value
+func (scope *Scope) set(name string, value *yaml.Node) {
+	scope.values[name] = value
 }
 
 // checkScopeName rejects a default that would shadow an envelope or
