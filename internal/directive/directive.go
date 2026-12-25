@@ -1,29 +1,68 @@
-// Package directive validates directive envelopes: the `type` key
-// discriminates the kind, `when` is collected raw for the when ticket.
-// Kind parsing lands per directive — `file` is next.
+// Package directive validates directive envelopes and dispatches each
+// type to its kind parser — `file` is the only kind so far.
 package directive
 
 import (
 	"fmt"
-	"slices"
 
 	"go.yaml.in/yaml/v4"
 )
 
-// Directive types known to the schema but landing in a later version.
-var reservedTypes = []string{"package", "dconf"} //nolint:gochecknoglobals // read-only lookup table
+// Env is the context a directive's kind needs to check or apply it.
+// Fields grow with the tickets that need them.
+type Env struct {
+	// Home is the target user's home directory.
+	Home string
+}
+
+// Kind is a directive's type-specific payload.
+type Kind interface {
+	Check(env Env) Verdict
+	Apply(env Env) error
+}
+
+// kindBuilder parses a directive type's arguments into its Kind.
+type kindBuilder func(args map[string]*yaml.Node) (Kind, error)
+
+// kindBuilders maps a directive type to its argument parser.
+var kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-only registry
+	"file": buildFile,
+}
+
+// Verdict is the outcome of checking one directive against the live
+// system. The variants land with the check engine ticket.
+type Verdict struct{}
+
+// Drift describes what differs between the expected configuration and
+// the live system. The shape lands with the check engine ticket.
+type Drift struct{}
 
 // Directive is a parsed directive — the unit of the expected
-// configuration. The `type` key discriminates; Args carries that type's
-// raw arguments for the kind's parser (the file ticket). Envelope keys
-// like `when` live on the directive itself, never inside Args.
+// configuration. The `type` key discriminates; Kind carries the parsed
+// payload. Envelope keys like `when` live on the directive itself, never
+// inside the kind.
 type Directive struct {
 	// When is the raw envelope condition — parsed by the when ticket.
 	When *yaml.Node
 	// Type discriminates the kind.
 	Type string
-	// Args are the type-specific arguments — `type`/`when` removed.
-	Args map[string]*yaml.Node
+	// Kind is the parsed type-specific payload.
+	Kind Kind
+}
+
+// Check checks the live system against this directive.
+func (d *Directive) Check(env Env) Verdict {
+	return d.Kind.Check(env)
+}
+
+// Apply mutates the live system toward this directive. Only meaningful
+// on a drifted directive — check first.
+func (d *Directive) Apply(env Env) error {
+	if err := d.Kind.Apply(env); err != nil {
+		return fmt.Errorf("apply: %w", err)
+	}
+
+	return nil
 }
 
 // parseError locates a malformed directive — group name and list index —
@@ -38,79 +77,85 @@ func (e *parseError) Error() string {
 	return fmt.Sprintf("group '%s', directive #%d: %s", e.group, e.index, e.msg)
 }
 
-// Parse validates one directive's envelope. Errors name the group, the
-// directive index and the offending key.
+// kindError is a directive kind failure — parseKind adds the group and
+// directive index location.
+type kindError struct {
+	msg string
+}
+
+func (e *kindError) Error() string { return e.msg }
+
+func kindErrorf(format string, args ...any) error {
+	return &kindError{msg: fmt.Sprintf(format, args...)}
+}
+
+// Parse validates one directive's envelope and kind arguments. Errors
+// name the group, the directive index and the offending key.
 func Parse(group string, index int, raw *yaml.Node) (*Directive, error) {
-	errf := func(format string, args ...any) error {
-		return &parseError{group, index, fmt.Sprintf(format, args...)}
-	}
-
 	if raw.Kind != yaml.MappingNode {
-		return nil, errf("expected a map of 'type' plus arguments")
+		return nil, &parseError{group, index, "expected a map of 'type' plus arguments"}
 	}
 
-	parsed := &Directive{Args: map[string]*yaml.Node{}}
+	parsed := &Directive{}
 
-	dtype, err := scanEnvelope(group, index, raw, parsed)
+	args, err := parsed.scanEnvelope(group, index, raw)
 	if err != nil {
 		return nil, err
 	}
 
-	if dtype == "" {
-		return nil, errf("missing required 'type'")
+	if parsed.Type == "" {
+		return nil, &parseError{group, index, "missing required 'type'"}
 	}
 
-	if err := checkType(group, index, dtype); err != nil {
+	if err := parsed.parseKind(group, index, args); err != nil {
 		return nil, err
 	}
-
-	parsed.Type = dtype
 
 	return parsed, nil
 }
 
 // scanEnvelope reads the map's pairs into the directive: `type` and
-// `when` are envelope keys, everything else lands in Args.
-func scanEnvelope(
-	group string, index int, raw *yaml.Node, parsed *Directive,
-) (string, error) {
-	var dtype string
+// `when` are envelope keys, everything else lands in the returned args.
+func (d *Directive) scanEnvelope(group string, index int, raw *yaml.Node) (map[string]*yaml.Node, error) {
+	args := map[string]*yaml.Node{}
 
 	for i := 0; i < len(raw.Content); i += 2 {
 		key, value := raw.Content[i], raw.Content[i+1]
 		if key.Tag != "!!str" {
-			return "", &parseError{group, index, "non-string key"}
+			return nil, &parseError{group, index, "non-string key"}
 		}
 
 		switch key.Value {
 		case "type":
 			if value.Tag != "!!str" {
-				return "", &parseError{group, index, "'type' must be a string"}
+				return nil, &parseError{group, index, "'type' must be a string"}
 			}
 
-			dtype = value.Value
+			d.Type = value.Value
 		case "when":
-			parsed.When = value
+			d.When = value
 		default:
-			parsed.Args[key.Value] = value
+			args[key.Value] = value
 		}
 	}
 
-	return dtype, nil
+	return args, nil
 }
 
-// checkType rejects reserved and unknown directive types — `file` is the
-// only kind whose args are validated, in its own ticket.
-func checkType(group string, index int, dtype string) error {
-	switch {
-	case dtype == "file":
-		return nil
-	case slices.Contains(reservedTypes, dtype):
-		return &parseError{
-			group, index,
-			fmt.Sprintf("directive type '%s' is not implemented in this version", dtype),
-		}
-	default:
-		return &parseError{group, index, fmt.Sprintf("unknown directive type '%s'", dtype)}
+// parseKind validates the type and parses its arguments into the
+// directive's kind.
+func (d *Directive) parseKind(group string, index int, args map[string]*yaml.Node) error {
+	builder, found := kindBuilders[d.Type]
+	if !found {
+		return &parseError{group, index, fmt.Sprintf("unknown directive type '%s'", d.Type)}
 	}
+
+	kind, err := builder(args)
+	if err != nil {
+		return &parseError{group, index, err.Error()}
+	}
+
+	d.Kind = kind
+
+	return nil
 }

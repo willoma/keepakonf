@@ -7,6 +7,6 @@ func newSyncCommand() *cobra.Command {
 		Use:   "sync [url]",
 		Short: "Sync the config directory with its remote, optionally setting the URL",
 		Args:  cobra.MaximumNArgs(1),
-		RunE:  notImplemented("sync"),
+		RunE:  notImplemented,
 	}
 }

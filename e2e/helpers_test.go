@@ -61,10 +61,7 @@ func envValue(session *gexec.Session, name string) string {
 	return ""
 }
 
-// fileGroup is a single-directive group file body — scaffolding for the
-// file-directive ticket (#74), unused until it lands.
-//
-//nolint:unused // scaffolding for #74
+// fileGroup is a single-directive group file body.
 func fileGroup(path, content string) string {
 	return "- type: file\n  path: " + path + "\n  content: " + content + "\n"
 }

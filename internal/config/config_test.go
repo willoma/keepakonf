@@ -323,7 +323,7 @@ var _ = Describe("Loading a config directory", func() {
 	Context("when a directive is malformed", func() {
 		It("names the path, group and index in the error", func() {
 			dir := confdir()
-			write(dir, "base.yaml", "- type: file\n  path: .x\n- type: bogus\n")
+			write(dir, "base.yaml", "- type: file\n  path: .x\n  content: hi\n- type: bogus\n")
 
 			Expect(load(dir)).Error().To(beLoadError(
 				filepath.Join(dir, "base.yaml"),

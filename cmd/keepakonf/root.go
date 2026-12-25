@@ -56,5 +56,5 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	return notImplemented("check/apply")(cmd, nil)
+	return notImplemented(cmd, nil)
 }

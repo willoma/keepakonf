@@ -32,33 +32,60 @@ var _ = Describe("Parsing a directive", func() {
 		Entry("names group and index for a missing type", "path: x\ncontent: y\n", "missing required 'type'"),
 		Entry("names group and index for a non-string type", "type: 5\n", "'type' must be a string"),
 		Entry("names group and index for a non-string key", "type: file\n1: x\n", "non-string key"),
-		Entry("names group and index for reserved 'package'",
-			"type: package\n", "type 'package' is not implemented in this version"),
-		Entry("names group and index for reserved 'dconf'",
-			"type: dconf\n", "type 'dconf' is not implemented in this version"),
+		Entry("names group and index for unknown 'package'",
+			"type: package\n", "unknown directive type 'package'"),
+		Entry("names group and index for unknown 'dconf'",
+			"type: dconf\n", "unknown directive type 'dconf'"),
 		Entry("names group and index for an unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
 	)
 
 	Context("when the envelope is valid", func() {
-		It("keeps the type and collects the remaining args", func() {
+		It("parses the type and the file payload", func() {
 			Expect(
-				directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n")),
+				directive.Parse("g", 0, node("type: file\npath: .x\ncontent: hi\n")),
 			).To(And(
 				HaveField("Type", Equal("file")),
 				HaveField("When", BeNil()),
-				HaveField("Args", And(HaveLen(2), HaveKey("path"), HaveKey("content"))),
+				HaveField("Kind", And(
+					BeAssignableToTypeOf(&directive.File{}),
+					HaveField("Target", Equal(directive.HomeTarget{Rel: ".x"})),
+					HaveField("Content", Equal([]byte("hi"))),
+				)),
 			))
 		})
 
-		It("keeps the `when` node raw and out of the args", func() {
+		It("keeps the `when` node raw and out of the file args", func() {
 			Expect(
 				directive.Parse("g", 0,
 					node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")),
 			).To(And(
 				HaveField("When", Not(BeNil())),
 				HaveField("When.Kind", Equal(yaml.MappingNode)),
-				HaveField("Args", And(Not(HaveKey("when")), Not(HaveKey("type")))),
+				HaveField("Kind", BeAssignableToTypeOf(&directive.File{})),
 			))
+		})
+	})
+
+	Context("when a file directive is malformed", func() {
+		It("names the group and index for a missing argument", func() {
+			Expect(directive.Parse("g", 2, node("type: file\npath: x\n"))).Error().To(MatchError(And(
+				ContainSubstring("group 'g', directive #2:"),
+				ContainSubstring("'file' requires 'content'"),
+			)))
+		})
+	})
+
+	Context("when invoking check or apply", func() {
+		It("delegates check to the file kind", func() {
+			parsed, err := parseFile("path: x\ncontent: y\n")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Check(directive.Env{Home: "/home/willow"})).To(Equal(directive.Verdict{}))
+		})
+
+		It("delegates apply to the file kind", func() {
+			parsed, err := parseFile("path: x\ncontent: y\n")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Apply(directive.Env{Home: "/home/willow"})).To(Succeed())
 		})
 	})
 })
