@@ -100,6 +100,50 @@ var _ = Describe("Loading the configuration", func() {
 		})
 	})
 
+	Context("when a file directive is malformed", func() {
+		It("names the path, group, index and offending argument", func() {
+			Expect(
+				runKeepakonfWithExitCode(2, map[string]string{
+					"keepakonf.yaml": "",
+					"base.yaml": fileGroup(".x", "hi") +
+						"- type: file\n  path: .y\n  content: yo\n  format: 'ini'\n",
+				}),
+			).To(HaveField("Err.Contents()", And(
+				ContainSubstring("base.yaml"),
+				ContainSubstring("group 'base'"),
+				ContainSubstring("directive #1"),
+				ContainSubstring("'format'"),
+				ContainSubstring("not implemented"),
+			)))
+		})
+
+		DescribeTable("when a file path is invalid",
+			func(path, expected string) {
+				Expect(
+					runKeepakonfWithExitCode(2, map[string]string{
+						"keepakonf.yaml": "",
+						"a.yaml":         fileGroup(path, "x"),
+					}),
+				).To(HaveField("Err.Contents()", ContainSubstring(expected)))
+			},
+			Entry("rejects a path escaping home", "../elsewhere", "escapes"),
+			Entry("rejects an empty path", "'.'", "empty"),
+		)
+
+		DescribeTable("when a required file argument is missing",
+			func(directives string) {
+				Expect(
+					runKeepakonfWithExitCode(2, map[string]string{
+						"keepakonf.yaml": "",
+						"a.yaml":         directives,
+					}),
+				).To(HaveField("Err.Contents()", ContainSubstring("requires")))
+			},
+			Entry("requires 'content'", "- type: file\n  path: .x\n"),
+			Entry("requires 'path'", "- type: file\n  content: x\n"),
+		)
+	})
+
 	DescribeTable("when keepakonf.yaml is malformed",
 		func(content, expected string) {
 			Expect(

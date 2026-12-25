@@ -6,6 +6,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/directive/file"
 )
 
 // node parses a YAML document into its root node.
@@ -40,25 +41,38 @@ var _ = Describe("Parsing a directive", func() {
 	)
 
 	Context("when the envelope is valid", func() {
-		It("keeps the type and collects the remaining args", func() {
+		It("parses the type and the file payload", func() {
 			Expect(
-				directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n")),
+				directive.Parse("g", 0, node("type: file\npath: .x\ncontent: hi\n")),
 			).To(And(
 				HaveField("Type", Equal("file")),
 				HaveField("When", BeNil()),
-				HaveField("Args", And(HaveLen(2), HaveKey("path"), HaveKey("content"))),
+				HaveField("File", And(
+					Not(BeNil()),
+					HaveField("Target", Equal(file.HomeTarget{Rel: ".x"})),
+					HaveField("Content", Equal([]byte("hi"))),
+				)),
 			))
 		})
 
-		It("keeps the `when` node raw and out of the args", func() {
+		It("keeps the `when` node raw and out of the file args", func() {
 			Expect(
 				directive.Parse("g", 0,
 					node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")),
 			).To(And(
 				HaveField("When", Not(BeNil())),
 				HaveField("When.Kind", Equal(yaml.MappingNode)),
-				HaveField("Args", And(Not(HaveKey("when")), Not(HaveKey("type")))),
+				HaveField("File", Not(BeNil())),
 			))
+		})
+	})
+
+	Context("when a file directive is malformed", func() {
+		It("names the group and index for a missing argument", func() {
+			Expect(directive.Parse("g", 2, node("type: file\npath: x\n"))).Error().To(MatchError(And(
+				ContainSubstring("group 'g', directive #2:"),
+				ContainSubstring("'file' requires 'content'"),
+			)))
 		})
 	})
 })
