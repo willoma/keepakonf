@@ -22,6 +22,11 @@ func runKeepakonfWithExitCode(code int, files map[string]string, args ...string)
 	GinkgoHelper()
 
 	xdg := GinkgoT().TempDir()
+	// Setenv replaces the entries in os.Environ (a plain append would
+	// leave duplicates when the runner already exports them); it is
+	// restored after the spec.
+	GinkgoT().Setenv("XDG_CONFIG_HOME", xdg)
+	GinkgoT().Setenv("HOME", xdg)
 
 	if files != nil {
 		dir := filepath.Join(xdg, "keepakonf")
@@ -35,11 +40,8 @@ func runKeepakonfWithExitCode(code int, files map[string]string, args ...string)
 	}
 
 	cmd := exec.Command(binPath, args...)
+	cmd.Env = os.Environ()
 
-	cmd.Env = append(os.Environ(),
-		"XDG_CONFIG_HOME="+xdg,
-		"HOME="+xdg,
-	)
 	session := Successfully(gexec.Start(cmd, GinkgoWriter, GinkgoWriter))
 
 	Eventually(session).Should(gexec.Exit(code))
