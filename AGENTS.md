@@ -16,4 +16,4 @@ Specs use Ginkgo + Gomega; node names must form readable sentences. See `docs/ag
 
 ### User docs
 
-User-facing documentation lives in `docs/user/` — the mdBook source for https://willoma.github.io/keepakonf (`book.toml` at the repo root). Prose must use `GLOSSARY.md` vocabulary exactly.
+User-facing documentation lives in `docs/user/` — the mdBook source for https://willoma.github.io/keepakonf (`book.toml` in `docs/`). Prose must use `GLOSSARY.md` vocabulary exactly.

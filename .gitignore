@@ -1,6 +1,6 @@
 .devin/config.local.json
 /rust/target
-/book/
+/docs/book/
 bin/
 *.test
 coverage.out
