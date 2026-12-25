@@ -3,7 +3,7 @@ GO=go
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X github.com/willoma/keepakonf/internal/version.Version=$(VERSION)"
 
-.PHONY: build test lint lint-fix fmt clean help
+.PHONY: build test check lint lint-fix fmt clean help
 
 # Delete targets on error to avoid stale files.
 .DELETE_ON_ERROR:
@@ -28,6 +28,9 @@ test:
 	$(GO) run github.com/onsi/ginkgo/v2/ginkgo \
 		-r -p --randomize-all --randomize-suites --trace \
 		--fail-on-pending --fail-on-empty --keep-going --race
+
+## check: Format, lint and test
+check: fmt lint test
 
 ## lint: Run golangci-lint and check for TODO/FIXME/BUG in non-Go files
 lint:
