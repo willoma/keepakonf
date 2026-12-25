@@ -35,9 +35,10 @@ plan, or a question about it, is not approval.
   "commit, do not push", "commit no push", or a PR-specific hold
   — means converting it to a draft immediately (`gh pr ready --undo`);
   the merge button stays disabled while changes are pending.
-  Mark it ready (`gh pr ready`) only once the user approves the changes
-  and they are pushed. A hold placed after a PR was marked ready converts it
-  back to a draft. A hold on a branch with no PR yet needs no draft action.
+  Mark it ready (`gh pr ready`) after pushing — asking to push while a PR
+  is open is approval to ship; keep it draft only when the user asks. A
+  hold placed after a PR was marked ready converts it back to a draft. A
+  hold on a branch with no PR yet needs no draft action.
 - Before claiming green: `go test ./...` and `make lint`.
 
 ## Shipping a branch
