@@ -39,8 +39,9 @@ not approval.
 Agent-only POSIX helpers for git/GitHub changes: one approval covers the
 whole sequence instead of each `git add`, `git commit` or `gh pr`.
 Human-facing scripts stay in `scripts/` (`scripts/install-skills`); local
-validation is `make check`. Scripts run from the repo root; they need
-`git` and authenticated `gh`, and `ship` also `make` + `golangci-lint`.
+validation is `make check`. Scripts cd to the repo root themselves —
+invoke them directly (`scripts/agents/...`); they need `git` and
+authenticated `gh`, and `ship` also `make` + `golangci-lint`.
 
 ### Scripts
 
