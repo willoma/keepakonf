@@ -82,7 +82,7 @@ var _ = Describe("Parsing a directive", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(parsed.Check(directive.Env{Home: home})).To(And(
 				BeAssignableToTypeOf(directive.Drifted{}),
-				HaveField("Drift.Summary", Equal("missing")),
+				HaveField("Summary", Equal("missing")),
 			))
 		})
 

@@ -78,16 +78,6 @@ func conforms(verdict directive.Verdict) bool {
 	}
 }
 
-// nonConforming reports whether a verdict is shown at normal verbosity.
-func nonConforming(verdict directive.Verdict) bool {
-	switch verdict.(type) {
-	case directive.Drifted, directive.Failed:
-		return true
-	default:
-		return false
-	}
-}
-
 // PrintReport prints the drift report: non-conforming directives grouped
 // by group in run order; conforming directives — and conforming groups —
 // are hidden.
@@ -103,7 +93,7 @@ func printGroupReport(w io.Writer, group GroupOutcome) {
 	header := false
 
 	for _, outcome := range group.Outcomes {
-		if !nonConforming(outcome.Verdict) {
+		if conforms(outcome.Verdict) {
 			continue
 		}
 
@@ -121,7 +111,7 @@ func printGroupReport(w io.Writer, group GroupOutcome) {
 func outcomeLine(outcome DirectiveOutcome) string {
 	switch verdict := outcome.Verdict.(type) {
 	case directive.Drifted:
-		return outcome.Label + ": " + verdict.Drift.Summary
+		return outcome.Label + ": " + verdict.Summary
 	case directive.Failed:
 		return outcome.Label + ": error: " + verdict.Message
 	case directive.Conforms:

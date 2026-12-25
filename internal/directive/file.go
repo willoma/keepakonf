@@ -22,13 +22,13 @@ type File struct {
 // System targets are checked locally until the elevation tickets route
 // them through the helper.
 func (file *File) Check(env Env) Verdict {
-	return verdictOf(fsops.CheckTarget(file.abs(env.Home), file.Content))
+	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content))
 }
 
 // Describe returns the one-line identity for reports — the absolute
 // managed path.
 func (file *File) Describe(env Env) string {
-	return file.abs(env.Home)
+	return file.Target.abs(env.Home)
 }
 
 // Apply mutates the live system toward the directive. The apply engine
@@ -37,21 +37,15 @@ func (*File) Apply(_ Env) error {
 	return nil
 }
 
-// abs returns the absolute managed path — the home-relative path under
-// home, or the absolute path itself for system-scope targets.
-func (file *File) abs(home string) string {
-	return file.Target.abs(home)
-}
-
 // verdictOf maps an fsops check result to the directive verdict.
 func verdictOf(result fsops.Result) Verdict {
 	switch result.Status {
 	case fsops.Drifted:
-		return Drifted{Drift: Drift{
+		return Drifted{
 			Summary:  result.Summary,
 			Live:     result.Live,
 			Expected: result.Expected,
-		}}
+		}
 	case fsops.Failed:
 		return Failed{Message: result.Summary}
 	case fsops.Conforms:

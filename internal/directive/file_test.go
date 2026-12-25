@@ -142,9 +142,9 @@ var _ = Describe("Checking a file directive", func() {
 
 		Expect(parsed.Check(directive.Env{Home: home})).To(And(
 			BeAssignableToTypeOf(directive.Drifted{}),
-			HaveField("Drift.Summary", Equal("content differs")),
-			HaveField("Drift.Live", HaveValue(Equal("actual"))),
-			HaveField("Drift.Expected", HaveValue(Equal("wanted"))),
+			HaveField("Summary", Equal("content differs")),
+			HaveField("Live", HaveValue(Equal("actual"))),
+			HaveField("Expected", HaveValue(Equal("wanted"))),
 		))
 	})
 

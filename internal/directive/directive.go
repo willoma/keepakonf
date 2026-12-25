@@ -44,9 +44,15 @@ type Conforms struct{}
 
 func (Conforms) verdict() {}
 
-// Drifted reports that the live system differs — Drift says how.
+// Drifted reports that the live system differs — Summary says how.
 type Drifted struct {
-	Drift Drift
+	// Summary is the one-line description for the report.
+	Summary string
+	// Live is the live content as read at check time, for `-v` diffs;
+	// nil when the target is absent or not textual.
+	Live *string
+	// Expected is the expected content, for `-v` diffs.
+	Expected *string
 }
 
 func (Drifted) verdict() {}
@@ -64,18 +70,6 @@ func (Failed) verdict() {}
 type Skipped struct{}
 
 func (Skipped) verdict() {}
-
-// Drift describes what differs between the expected configuration and
-// the live system.
-type Drift struct {
-	// Summary is the one-line description for the report.
-	Summary string
-	// Live is the live content as read at check time, for `-v` diffs;
-	// nil when the target is absent or not textual.
-	Live *string
-	// Expected is the expected content, for `-v` diffs.
-	Expected *string
-}
 
 // Directive is a parsed directive — the unit of the expected
 // configuration. The `type` key discriminates; Kind carries the parsed

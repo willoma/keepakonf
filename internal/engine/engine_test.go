@@ -33,7 +33,7 @@ var _ = Describe("Checking groups", func() {
 		groups := []*config.Group{
 			{Name: "first", Directives: []*directive.Directive{
 				stubDirective("a", directive.Conforms{}),
-				stubDirective("b", directive.Drifted{Drift: directive.Drift{Summary: "missing"}}),
+				stubDirective("b", directive.Drifted{Summary: "missing"}),
 			}},
 			{Name: "second", Directives: []*directive.Directive{
 				stubDirective("c", directive.Failed{Message: "boom"}),
@@ -43,7 +43,7 @@ var _ = Describe("Checking groups", func() {
 		Expect(engine.Check(groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
 			{Name: "first", Outcomes: []engine.DirectiveOutcome{
 				{Label: "a", Verdict: directive.Conforms{}},
-				{Label: "b", Verdict: directive.Drifted{Drift: directive.Drift{Summary: "missing"}}},
+				{Label: "b", Verdict: directive.Drifted{Summary: "missing"}},
 			}},
 			{Name: "second", Outcomes: []engine.DirectiveOutcome{
 				{Label: "c", Verdict: directive.Failed{Message: "boom"}},
@@ -94,7 +94,7 @@ var _ = Describe("Reporting conformance", func() {
 		},
 		Entry("counts Conforms", directive.Conforms{}, true),
 		Entry("counts Skipped", directive.Skipped{}, true),
-		Entry("rejects Drifted", directive.Drifted{Drift: directive.Drift{Summary: "missing"}}, false),
+		Entry("rejects Drifted", directive.Drifted{Summary: "missing"}, false),
 		Entry("rejects Failed", directive.Failed{Message: "boom"}, false),
 	)
 
@@ -107,11 +107,11 @@ var _ = Describe("Printing the report", func() {
 	It("groups non-conforming directives under their group name in run order", func() {
 		outcomes := []engine.GroupOutcome{
 			{Name: "a", Outcomes: []engine.DirectiveOutcome{
-				{Label: "/home/.x", Verdict: directive.Drifted{Drift: directive.Drift{Summary: "missing"}}},
+				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 				{Label: "/home/.y", Verdict: directive.Failed{Message: "/home/.y is a directory"}},
 			}},
 			{Name: "b", Outcomes: []engine.DirectiveOutcome{
-				{Label: "/home/.z", Verdict: directive.Drifted{Drift: directive.Drift{Summary: "content differs"}}},
+				{Label: "/home/.z", Verdict: directive.Drifted{Summary: "content differs"}},
 			}},
 		}
 
@@ -136,7 +136,7 @@ var _ = Describe("Printing the report", func() {
 			}},
 			{Name: "shown", Outcomes: []engine.DirectiveOutcome{
 				{Label: "/home/.ok", Verdict: directive.Conforms{}},
-				{Label: "/home/.x", Verdict: directive.Drifted{Drift: directive.Drift{Summary: "missing"}}},
+				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 			}},
 		}
 
