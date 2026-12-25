@@ -5,7 +5,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	. "github.com/onsi/gomega/success"
 )
 
 // execute runs a fresh command tree — cobra accumulates flag state, so
@@ -28,9 +27,9 @@ var _ = Describe("the command tree", func() {
 	})
 
 	It("lists the full surface in --help", func() {
-		stdout := Successfully(execute("--help"))
-
-		Expect(stdout).To(And(
+		Expect(
+			execute("--help"),
+		).To(And(
 			ContainSubstring("init"),
 			ContainSubstring("sync"),
 			ContainSubstring("context"),
@@ -42,9 +41,9 @@ var _ = Describe("the command tree", func() {
 	})
 
 	It("prints the determined context vars on `context`", func() {
-		stdout := Successfully(execute("context"))
-
-		Expect(stdout).To(And(
+		Expect(
+			execute("context"),
+		).To(And(
 			ContainSubstring("hostname:"),
 			ContainSubstring("os:"),
 			ContainSubstring("arch:"),

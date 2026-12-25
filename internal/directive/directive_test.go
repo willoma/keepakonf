@@ -3,7 +3,6 @@ package directive_test
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	. "github.com/onsi/gomega/success"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
@@ -39,9 +38,9 @@ var _ = Describe("Parse", func() {
 	)
 
 	It("keeps the type and collects the remaining args", func() {
-		got := Successfully(directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n")))
-
-		Expect(got).To(And(
+		Expect(
+			directive.Parse("g", 0, node("type: file\npath: x\ncontent: y\n")),
+		).To(And(
 			HaveField("Type", Equal("file")),
 			HaveField("When", BeNil()),
 			HaveField("Args", And(HaveLen(2), HaveKey("path"), HaveKey("content"))),
@@ -49,10 +48,10 @@ var _ = Describe("Parse", func() {
 	})
 
 	It("collects when raw, out of the args", func() {
-		got := Successfully(directive.Parse("g", 0,
-			node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")))
-
-		Expect(got).To(And(
+		Expect(
+			directive.Parse("g", 0,
+				node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")),
+		).To(And(
 			HaveField("When", Not(BeNil())),
 			HaveField("When.Kind", Equal(yaml.MappingNode)),
 			HaveField("Args", And(Not(HaveKey("when")), Not(HaveKey("type")))),
