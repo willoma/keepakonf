@@ -20,8 +20,8 @@ plan, or a question about it, is not approval.
   present a plan — always, clear issue or not. When the issue is vague,
   stale, or ambiguous, ask questions first so the plan is informed.
   Implementation starts on the plan's approval.
-- After approval the cadence is autonomous: implement, commit, push,
-  open the PR — no further asks.
+- After approval the cadence is autonomous: implement, then ship with
+  `scripts/ship` (below) — no further asks.
 
 ## Commits, pushes, PRs
 
@@ -36,6 +36,18 @@ plan, or a question about it, is not approval.
   fixes are pending. Mark it ready (`gh pr ready`) once the user
   approves the changes and the fixes are pushed.
 - Before claiming green: `go test ./...` and `make lint`.
+
+## Shipping a branch
+
+Use the wrapper for the commit/push/PR sequence — one command, one
+approval:
+
+    scripts/ship <issue> <pr-title> <commit-msg-file> <pr-body-file>
+
+Write the commit message and PR body (containing `Closes #<issue>`) to
+files first. The script refuses `main`, requires the branch to match the
+issue, runs `make test` and `make lint`, then stages, commits, pushes and
+opens the PR.
 
 ## Discuss before implementing
 

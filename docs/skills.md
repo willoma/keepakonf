@@ -3,7 +3,7 @@
 Managed with [Skills Manager](https://skillsmanager.dev/), deployed as
 symlinks into `.agents/skills/` — deliberately untracked (tooling, not
 project content). Reproduce on another machine with
-`docs/install-skills.sh` (idempotent). Deployed set: `ls .agents/skills/`.
+`scripts/install-skills` (idempotent). Deployed set: `ls .agents/skills/`.
 
 ## mattpocock/skills
 
