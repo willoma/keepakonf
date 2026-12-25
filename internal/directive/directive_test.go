@@ -111,3 +111,15 @@ var _ = Describe("Rendering a verdict", func() {
 		Entry("renders Skipped", directive.Skipped{}, "skipped"),
 	)
 })
+
+var _ = Describe("Checking verdict conformance", func() {
+	DescribeTable("when asking whether a verdict conforms",
+		func(verdict directive.Verdict, expected bool) {
+			Expect(verdict.Conforming()).To(Equal(expected))
+		},
+		Entry("counts Conforms", directive.Conforms{}, true),
+		Entry("counts Skipped", directive.Skipped{}, true),
+		Entry("rejects Drifted", directive.Drifted{Summary: "missing"}, false),
+		Entry("rejects Failed", directive.Failed{Message: "boom"}, false),
+	)
+})

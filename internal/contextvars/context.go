@@ -42,35 +42,42 @@ type Context struct {
 	Confdir  string
 }
 
+// vars lists the context vars in display order — the single source for
+// Names and Var lookups; also the set `when` may test (rejects anything
+// else).
+var vars = []struct { //nolint:gochecknoglobals // read-only table
+	name  string
+	value func(*Context) string
+}{
+	{"hostname", func(ctx *Context) string { return ctx.Hostname }},
+	{"os", func(ctx *Context) string { return ctx.Os }},
+	{"arch", func(ctx *Context) string { return ctx.Arch }},
+	{"distrib", func(ctx *Context) string { return ctx.Distrib }},
+	{"family", func(ctx *Context) string { return ctx.Family }},
+	{"version", func(ctx *Context) string { return ctx.Version }},
+	{"codename", func(ctx *Context) string { return ctx.Codename }},
+	{"confdir", func(ctx *Context) string { return ctx.Confdir }},
+}
+
 // Names lists the context vars in display order — also the set `when`
 // may test (rejects anything else).
 func Names() []string {
-	return []string{
-		"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+	names := make([]string, 0, len(vars))
+	for _, variable := range vars {
+		names = append(names, variable.name)
 	}
+
+	return names
 }
 
 // Var returns a context var by name — the set `when` conditions may
 // test. A var that exists but can't be determined on this machine
 // reports the empty string.
 func (c *Context) Var(name string) (string, bool) {
-	switch name {
-	case "hostname":
-		return c.Hostname, true
-	case "os":
-		return c.Os, true
-	case "arch":
-		return c.Arch, true
-	case "distrib":
-		return c.Distrib, true
-	case "family":
-		return c.Family, true
-	case "version":
-		return c.Version, true
-	case "codename":
-		return c.Codename, true
-	case "confdir":
-		return c.Confdir, true
+	for _, variable := range vars {
+		if variable.name == name {
+			return variable.value(c), true
+		}
 	}
 
 	return "", false

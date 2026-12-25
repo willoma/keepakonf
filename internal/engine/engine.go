@@ -59,23 +59,13 @@ func checkGroup(group *config.Group, env directive.Env) []DirectiveOutcome {
 func AllConform(outcomes []GroupOutcome) bool {
 	for _, group := range outcomes {
 		for _, outcome := range group.Outcomes {
-			if !conforms(outcome.Verdict) {
+			if !outcome.Verdict.Conforming() {
 				return false
 			}
 		}
 	}
 
 	return true
-}
-
-// conforms reports whether a verdict counts as conforming.
-func conforms(verdict directive.Verdict) bool {
-	switch verdict.(type) {
-	case directive.Conforms, directive.Skipped:
-		return true
-	default:
-		return false
-	}
 }
 
 // PrintReport prints the drift report: non-conforming directives grouped
@@ -93,7 +83,7 @@ func printGroupReport(w io.Writer, group GroupOutcome) {
 	header := false
 
 	for _, outcome := range group.Outcomes {
-		if conforms(outcome.Verdict) {
+		if outcome.Verdict.Conforming() {
 			continue
 		}
 

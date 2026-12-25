@@ -350,9 +350,17 @@ func groupMap(path string, group *Group, root *yaml.Node) ([]*yaml.Node, error) 
 			return nil, atf(path, "non-string key in group file")
 		}
 
-		var err error
+		if key.Value == "directives" {
+			if value.Kind != yaml.SequenceNode {
+				return nil, atf(path, "'directives' must be a list")
+			}
 
-		if rawDirectives, err = groupSetting(path, group, key.Value, value, rawDirectives); err != nil {
+			rawDirectives = value.Content
+
+			continue
+		}
+
+		if err := groupSetting(path, group, key.Value, value); err != nil {
 			return nil, err
 		}
 	}
@@ -360,42 +368,34 @@ func groupMap(path string, group *Group, root *yaml.Node) ([]*yaml.Node, error) 
 	return rawDirectives, nil
 }
 
-// groupSetting handles one top-level key of a map-shaped group file,
-// appending to rawDirectives for `directives:`.
-func groupSetting(
-	path string, group *Group, key string, value *yaml.Node, rawDirectives []*yaml.Node,
-) ([]*yaml.Node, error) {
+// groupSetting handles one top-level key of a map-shaped group file
+// other than `directives:`.
+func groupSetting(path string, group *Group, key string, value *yaml.Node) error {
 	switch key {
 	case "description":
 		if value.Tag != tagString {
-			return nil, atf(path, "'description' must be a string")
+			return atf(path, "'description' must be a string")
 		}
 
 		group.Description = value.Value
 	case "depends":
 		depends, err := parseDepends(path, value)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		group.Depends = depends
-	case "directives":
-		if value.Kind != yaml.SequenceNode {
-			return nil, atf(path, "'directives' must be a list")
-		}
-
-		rawDirectives = value.Content
 	case "when":
 		group.When = value
 	default:
 		if err := checkScopeName(path, key); err != nil {
-			return nil, err
+			return err
 		}
 
 		group.Defaults.set(key, value)
 	}
 
-	return rawDirectives, nil
+	return nil
 }
 
 func parseDepends(path string, value *yaml.Node) ([]string, error) {

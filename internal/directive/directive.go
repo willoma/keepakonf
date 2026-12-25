@@ -3,9 +3,20 @@
 package directive
 
 import (
+	"errors"
 	"fmt"
 
 	"go.yaml.in/yaml/v4"
+)
+
+// Static directive errors — wrapped with context where a message needs
+// the group, directive index or offending value.
+var (
+	errExpectedMap   = errors.New("expected a map of 'type' plus arguments")
+	errMissingType   = errors.New("missing required 'type'")
+	errNonStringKey  = errors.New("non-string key")
+	errTypeNotString = errors.New("'type' must be a string")
+	errUnknownType   = errors.New("unknown directive type")
 )
 
 // Env is the context a directive's kind needs to check or apply it.
@@ -34,9 +45,13 @@ var kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-onl
 
 // Verdict is the outcome of checking one directive against the live
 // system. The unexported verdict method seals the set to this package;
-// String renders the verdict's side of a report line.
+// String renders the verdict's side of a report line, and Conforming
+// reports whether the verdict counts as conforming.
 type Verdict interface {
 	fmt.Stringer
+	// Conforming reports whether the verdict counts as conforming —
+	// `when`-skipped directives count.
+	Conforming() bool
 	verdict()
 }
 
@@ -45,6 +60,9 @@ type Verdict interface {
 type Conforms struct{}
 
 func (Conforms) String() string { return "conforms" }
+
+// Conforming reports that the directive conforms.
+func (Conforms) Conforming() bool { return true }
 
 func (Conforms) verdict() {}
 
@@ -61,6 +79,9 @@ type Drifted struct {
 
 func (drift Drifted) String() string { return drift.Summary }
 
+// Conforming reports that drift doesn't conform.
+func (Drifted) Conforming() bool { return false }
+
 func (Drifted) verdict() {}
 
 // Failed reports that the live state couldn't be determined — not
@@ -71,6 +92,9 @@ type Failed struct {
 
 func (failure Failed) String() string { return "error: " + failure.Message }
 
+// Conforming reports that a failed check doesn't conform.
+func (Failed) Conforming() bool { return false }
+
 func (Failed) verdict() {}
 
 // Skipped reports that a `when` condition excluded the directive —
@@ -78,6 +102,9 @@ func (Failed) verdict() {}
 type Skipped struct{}
 
 func (Skipped) String() string { return "skipped" }
+
+// Conforming reports that a skipped directive counts as conforming.
+func (Skipped) Conforming() bool { return true }
 
 func (Skipped) verdict() {}
 
@@ -96,35 +123,17 @@ type Directive struct {
 	Type string
 }
 
-// parseError locates a malformed directive — group name and list index —
+// parseErrorf locates a malformed directive — group name and list index —
 // to build self-explanatory error messages; config adds the path prefix.
-type parseError struct {
-	group string
-	index int
-	msg   string
-}
-
-func (e *parseError) Error() string {
-	return fmt.Sprintf("group '%s', directive #%d: %s", e.group, e.index, e.msg)
-}
-
-// kindError is a directive kind failure — parseKind adds the group and
-// directive index location.
-type kindError struct {
-	msg string
-}
-
-func (e *kindError) Error() string { return e.msg }
-
-func kindErrorf(format string, args ...any) error {
-	return &kindError{msg: fmt.Sprintf(format, args...)}
+func parseErrorf(group string, index int, err error) error {
+	return fmt.Errorf("group '%s', directive #%d: %w", group, index, err)
 }
 
 // Parse validates one directive's envelope and kind arguments. Errors
 // name the group, the directive index and the offending key.
 func Parse(group string, index int, raw *yaml.Node) (*Directive, error) {
 	if raw.Kind != yaml.MappingNode {
-		return nil, &parseError{group, index, "expected a map of 'type' plus arguments"}
+		return nil, parseErrorf(group, index, errExpectedMap)
 	}
 
 	parsed := &Directive{}
@@ -135,7 +144,7 @@ func Parse(group string, index int, raw *yaml.Node) (*Directive, error) {
 	}
 
 	if parsed.Type == "" {
-		return nil, &parseError{group, index, "missing required 'type'"}
+		return nil, parseErrorf(group, index, errMissingType)
 	}
 
 	if err := parsed.parseKind(group, index, args); err != nil {
@@ -153,13 +162,13 @@ func (d *Directive) scanEnvelope(group string, index int, raw *yaml.Node) (map[s
 	for i := 0; i < len(raw.Content); i += 2 {
 		key, value := raw.Content[i], raw.Content[i+1]
 		if key.Tag != "!!str" {
-			return nil, &parseError{group, index, "non-string key"}
+			return nil, parseErrorf(group, index, errNonStringKey)
 		}
 
 		switch key.Value {
 		case "type":
 			if value.Tag != "!!str" {
-				return nil, &parseError{group, index, "'type' must be a string"}
+				return nil, parseErrorf(group, index, errTypeNotString)
 			}
 
 			d.Type = value.Value
@@ -178,12 +187,12 @@ func (d *Directive) scanEnvelope(group string, index int, raw *yaml.Node) (map[s
 func (d *Directive) parseKind(group string, index int, args map[string]*yaml.Node) error {
 	builder, found := kindBuilders[d.Type]
 	if !found {
-		return &parseError{group, index, fmt.Sprintf("unknown directive type '%s'", d.Type)}
+		return parseErrorf(group, index, fmt.Errorf("%w '%s'", errUnknownType, d.Type))
 	}
 
 	kind, err := builder(args)
 	if err != nil {
-		return &parseError{group, index, err.Error()}
+		return parseErrorf(group, index, err)
 	}
 
 	d.Kind = kind

@@ -1,6 +1,7 @@
 package directive
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,14 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/fsops"
+)
+
+// Static file-directive errors.
+var (
+	errContentRequired  = errors.New("'file' requires 'content'")
+	errContentNotScalar = errors.New("'content' must be a scalar")
+	errPathRequired     = errors.New("'file' requires 'path'")
+	errPathNotString    = errors.New("'path' must be a string")
 )
 
 // File is a parsed `type: file` directive.
@@ -87,12 +96,12 @@ func (file *File) resolveTarget(raw string) error {
 func (file *File) parseContent(args map[string]*yaml.Node) error {
 	node, found := args["content"]
 	if !found {
-		return kindErrorf("'file' requires 'content'")
+		return errContentRequired
 	}
 
 	content, isScalar := scalar(node)
 	if !isScalar {
-		return kindErrorf("'content' must be a scalar")
+		return errContentNotScalar
 	}
 
 	file.Content = []byte(content)
@@ -135,11 +144,11 @@ func buildFile(args map[string]*yaml.Node) (Kind, error) {
 
 	rawNode, found := args["path"]
 	if !found {
-		return nil, kindErrorf("'file' requires 'path'")
+		return nil, errPathRequired
 	}
 
 	if rawNode.Tag != "!!str" {
-		return nil, kindErrorf("'path' must be a string")
+		return nil, errPathNotString
 	}
 
 	file := &File{}

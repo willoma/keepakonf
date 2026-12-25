@@ -4,6 +4,7 @@
 package version
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -25,9 +26,9 @@ func Newer(cfg, bin string) bool {
 		return false
 	}
 
-	return cfgV[0] > binV[0] ||
-		(cfgV[0] == binV[0] && cfgV[1] > binV[1]) ||
-		(cfgV[0] == binV[0] && cfgV[1] == binV[1] && cfgV[2] > binV[2])
+	// slices.Compare compares element-wise in index order — lexicographic
+	// on (major, minor, patch).
+	return slices.Compare(cfgV[:], binV[:]) > 0
 }
 
 // parseTriple splits a trimmed "x.y.z" into its three numeric parts;
