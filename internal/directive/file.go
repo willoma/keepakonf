@@ -1,6 +1,7 @@
 package directive
 
 import (
+	"fmt"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -95,8 +96,8 @@ func (SystemTarget) target() {}
 
 // buildFile validates the arguments of a `type: file` directive.
 func buildFile(args map[string]*yaml.Node) (Kind, error) {
-	if err := checkArgs("file", args, "path", "content"); err != nil {
-		return nil, err
+	if err := checkArgs(args, "path", "content"); err != nil {
+		return nil, fmt.Errorf("file: %w", err)
 	}
 
 	rawNode, found := args["path"]

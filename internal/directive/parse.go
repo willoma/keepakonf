@@ -9,10 +9,10 @@ import (
 )
 
 // checkArgs rejects any argument not in allowed.
-func checkArgs(dtype string, args map[string]*yaml.Node, allowed ...string) error {
+func checkArgs(args map[string]*yaml.Node, allowed ...string) error {
 	for _, key := range slices.Sorted(maps.Keys(args)) {
 		if !slices.Contains(allowed, key) {
-			return kindErrorf("unrecognized argument '%s' for type '%s'", key, dtype)
+			return kindErrorf("unrecognized argument '%s'", key)
 		}
 	}
 

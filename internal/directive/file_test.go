@@ -101,7 +101,7 @@ var _ = Describe("Parsing a file directive", func() {
 	DescribeTable("when an argument is unrecognized",
 		func(key string) {
 			Expect(parseFile("path: x\ncontent: y\n" + key + ": 1\n")).Error().To(
-				MatchError(ContainSubstring("unrecognized argument '" + key + "' for type 'file'")),
+				MatchError(ContainSubstring("file: unrecognized argument '" + key + "'")),
 			)
 		},
 		Entry("rejects 'format'", "format"),
