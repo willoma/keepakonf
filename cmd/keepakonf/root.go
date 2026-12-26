@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
@@ -58,12 +63,17 @@ group, and offers to apply it on a TTY.`,
 }
 
 // runCheckApply is the bare-run entry: load the config directory, check
-// every directive, report drift and exit 1 when the system doesn't
-// conform. Apply lands in its own ticket — the run never mutates.
+// every directive, report drift, and apply when asked or confirmed on a
+// TTY. Exit 0 only when everything conforms on re-check.
 func runCheckApply(cmd *cobra.Command, _ []string) error {
 	if err := unimplementedRunFlags(cmd); err != nil {
 		return err
 	}
+
+	//nolint:errcheck // registered flag is always a bool
+	apply, _ := cmd.Flags().GetBool("apply")
+	//nolint:errcheck // registered flag is always a bool
+	noApply, _ := cmd.Flags().GetBool("no-apply")
 
 	cfg, err := config.Load(cmd.ErrOrStderr())
 	if err != nil {
@@ -77,7 +87,9 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	outcomes := engine.Check(cfg.Groups, directive.Env{Home: home})
+	env := directive.Env{Home: home}
+	outcomes := engine.Check(cfg.Groups, env)
+
 	if engine.AllConform(outcomes) {
 		cmd.Println("everything conforms")
 
@@ -86,14 +98,60 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 	engine.PrintReport(cmd.OutOrStdout(), outcomes)
 
+	doApply := apply
+	if !doApply && !noApply && stdinIsTerminal(cmd.InOrStdin()) {
+		doApply = promptApply(cmd)
+	}
+
+	if !doApply {
+		return errDrifted
+	}
+
+	engine.Apply(cfg.Groups, env, outcomes)
+	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes)
+
+	if engine.AllConform(outcomes) {
+		return nil
+	}
+
 	return errDrifted
 }
 
+// stdinIsTerminal reports whether the command's input is an interactive
+// terminal — a char device alone isn't enough, /dev/null is one too.
+func stdinIsTerminal(stdin io.Reader) bool {
+	file, ok := stdin.(*os.File)
+	if !ok {
+		return false
+	}
+
+	fd := int(file.Fd())
+	_, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+
+	return err == nil
+}
+
+// promptApply asks on stderr and accepts only `y`/`yes`.
+func promptApply(cmd *cobra.Command) bool {
+	if _, err := fmt.Fprint(cmd.ErrOrStderr(), "Apply? [y/N] "); err != nil {
+		return false
+	}
+
+	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false
+	}
+
+	answer := strings.ToLower(strings.TrimSpace(line))
+
+	return answer == "y" || answer == "yes"
+}
+
 // unimplementedRunFlags rejects the run modifiers whose engines land in
-// later tickets — apply (#76), group selection (#77), verbosity (#78) —
-// instead of silently ignoring them.
+// later tickets — group selection (#77), verbosity (#78) — instead of
+// silently ignoring them.
 func unimplementedRunFlags(cmd *cobra.Command) error {
-	for _, name := range []string{"apply", "group", "verbose", "quiet"} {
+	for _, name := range []string{"group", "verbose", "quiet"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s: %w", name, errNotImplemented)
 		}
