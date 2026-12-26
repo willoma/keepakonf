@@ -1,0 +1,23 @@
+#!/bin/sh
+# Switch to main, pull and clean merged branches after a PR lands.
+#
+# Usage: scripts/agents/pr-merged
+set -eu
+
+usage() {
+	echo "usage: scripts/agents/pr-merged" >&2
+	exit 1
+}
+
+[ "$#" -eq 0 ] || usage
+
+cd "$(dirname "$0")/../.."
+
+if [ -n "$(git status --porcelain)" ]; then
+	echo "pr-merged: working tree is not clean" >&2
+	exit 1
+fi
+
+git switch main
+git pull --ff-only
+scripts/agents/clean-branches
