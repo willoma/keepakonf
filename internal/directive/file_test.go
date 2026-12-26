@@ -167,11 +167,12 @@ var _ = Describe("Checking a file directive", func() {
 	})
 
 	It("describes a home target as its absolute path", func() {
+		home := GinkgoT().TempDir()
 		parsed, err := parseFile("path: .config/x\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(
-			Equal("/home/willow/.config/x"),
+		Expect(parsed.Describe(directive.Env{Home: home})).To(
+			Equal(filepath.Join(home, ".config", "x")),
 		)
 	})
 
@@ -179,6 +180,6 @@ var _ = Describe("Checking a file directive", func() {
 		parsed, err := parseFile("path: /etc/fstab\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(Equal("/etc/fstab"))
+		Expect(parsed.Describe(directive.Env{})).To(Equal("/etc/fstab"))
 	})
 })

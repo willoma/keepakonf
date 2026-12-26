@@ -70,10 +70,10 @@ func (file *File) Describe(env Env) string {
 	return file.Target.abs(env.Home)
 }
 
-// Apply mutates the live system toward the directive. The apply engine
-// ticket implements it.
-func (*File) Apply(_ Env) error {
-	return nil
+// Apply atomically writes the managed file, creating missing parents.
+func (file *File) Apply(env Env) error {
+	//nolint:wrapcheck // fsops errors already carry the target path
+	return fsops.ApplyTarget(file.Target.abs(env.Home), file.Content)
 }
 
 // verdictOf maps an fsops check result to the directive verdict.

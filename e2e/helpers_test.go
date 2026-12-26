@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -26,6 +27,14 @@ func runKeepakonfWithExitCode(code int, setup func(root string), args ...string)
 		setup(root)
 	}
 
+	return runKeepakonfIn(root, code, args...)
+}
+
+// runKeepakonfIn runs the binary with root as both XDG_CONFIG_HOME and
+// HOME and asserts it exits with code.
+func runKeepakonfIn(root string, code int, args ...string) *gexec.Session {
+	GinkgoHelper()
+
 	// Setenv replaces the entries in os.Environ (a plain append would
 	// leave duplicates when the runner already exports them); it is
 	// restored after the spec.
@@ -40,6 +49,44 @@ func runKeepakonfWithExitCode(code int, setup func(root string), args ...string)
 	Eventually(session).Should(gexec.Exit(code))
 
 	return session
+}
+
+// runKeepakonfOnTTY runs keepakonf under a pseudo-TTY via script(1),
+// feeding input to its stdin and asserting it exits with code. It skips
+// the spec when script(1) is unavailable.
+func runKeepakonfOnTTY(root string, code int, input string, args ...string) *gexec.Session {
+	GinkgoHelper()
+
+	if _, err := exec.LookPath("script"); err != nil {
+		Skip("script(1) is unavailable")
+	}
+
+	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
+	GinkgoT().Setenv("HOME", root)
+
+	parts := make([]string, 0, len(args)+1)
+	parts = append(parts, shellQuote(binPath))
+
+	for _, arg := range args {
+		parts = append(parts, shellQuote(arg))
+	}
+
+	cmd := exec.Command("script", "-qec", strings.Join(parts, " "), "/dev/null")
+	cmd.Env = os.Environ()
+	cmd.Stdin = strings.NewReader(input)
+
+	session := Successfully(gexec.Start(cmd, GinkgoWriter, GinkgoWriter))
+
+	// script(1) can linger ~2s after its child exits when stdin stays
+	// unread (e.g. --no-apply), so allow more than the default timeout.
+	Eventually(session, 10*time.Second).Should(gexec.Exit(code))
+
+	return session
+}
+
+// shellQuote quotes s for a POSIX shell command line.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // withConfig returns a setup function that seeds config files under

@@ -19,12 +19,18 @@ type (
 		Label string
 		// Verdict is what the check found.
 		Verdict directive.Verdict
+		// mutated is true when apply changed the system — a re-check is
+		// due.
+		mutated bool
 	}
 
 	// GroupOutcome is a group's outcomes, in the config's run order.
 	GroupOutcome struct {
 		Name     string
 		Outcomes []DirectiveOutcome
+		// stopped is why apply didn't fully run this group, when it
+		// didn't.
+		stopped *halt
 	}
 )
 
@@ -105,7 +111,7 @@ func (group GroupOutcome) WriteTo(w io.Writer) (int64, error) {
 			header = true
 		}
 
-		n, err := fmt.Fprintln(w, "  "+outcome.Label+": "+outcome.Verdict.String())
+		n, err := fmt.Fprintln(w, "  "+outcomeLine(outcome))
 		written += int64(n)
 
 		if err != nil {
@@ -114,4 +120,9 @@ func (group GroupOutcome) WriteTo(w io.Writer) (int64, error) {
 	}
 
 	return written, nil
+}
+
+// outcomeLine renders one directive outcome's report line.
+func outcomeLine(outcome DirectiveOutcome) string {
+	return outcome.Label + ": " + outcome.Verdict.String()
 }

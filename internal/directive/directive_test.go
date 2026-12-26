@@ -1,6 +1,9 @@
 package directive_test
 
 import (
+	"os"
+	"path/filepath"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v4"
@@ -82,15 +85,18 @@ var _ = Describe("Parsing a directive", func() {
 		})
 
 		It("delegates describe to the file kind", func() {
+			home := GinkgoT().TempDir()
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(Equal("/home/willow/x"))
+			Expect(parsed.Describe(directive.Env{Home: home})).To(Equal(filepath.Join(home, "x")))
 		})
 
 		It("delegates apply to the file kind", func() {
+			home := GinkgoT().TempDir()
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Apply(directive.Env{Home: "/home/willow"})).To(Succeed())
+			Expect(parsed.Apply(directive.Env{Home: home})).To(Succeed())
+			Expect(os.ReadFile(filepath.Join(home, "x"))).To(Equal([]byte("y")))
 		})
 	})
 })
