@@ -19,12 +19,14 @@ script — do not ask again; the permission layer handles the prompt.
 
 ## Commits, pushes, PRs
 
-- Commit and push toggles default to on; the latest `commit`/`no commit` or
-  `push`/`no push` stays in effect (also "do not commit"/"do not push";
-  compound phrases set both). On = commit/push each later change without
-  asking (push includes existing unpushed commits). While off, do not
-  commit/push; ask first if needed. "keep it local for now" is a branch
-  `no push` hold.
+- Independent commit and push toggles default to on; the latest
+  `commit`/`no commit` or `push`/`no push` stays in effect (also "do not
+  commit"/"do not push"; compound phrases set both). On = commit/push each
+  later change without asking (push includes existing unpushed commits).
+  While off, do not commit/push; ask first if needed. "keep it local for
+  now" is a branch `no push` hold. A toggle request applies it now, even
+  if already on: `commit` commits pending changes (and pushes them when
+  push is on); `push` pushes existing commits only.
 - While a PR is open, any active hold drafts it (`scripts/agents/pr draft`,
   i.e. `gh pr ready --undo`); merge stays disabled until changes settle.
   After pushing with no hold, if the PR is a draft, mark it ready
