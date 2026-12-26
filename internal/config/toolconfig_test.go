@@ -18,12 +18,30 @@ var _ = Describe("Loading keepakonf.yaml", func() {
 			))
 		},
 		Entry("rejects a list instead of a map", "- x\n", "expected a YAML map of tool settings"),
-		Entry("rejects a non-string key", "1: x\n", "non-string key in keepakonf.yaml"),
 		Entry("rejects invalid YAML", "a: [unclosed\n", "invalid YAML"),
 		Entry("rejects multiple documents", "a: 1\n---\nb: 2\n", "invalid YAML"),
 		Entry("rejects non-map defaults", "defaults: nope\n", "'defaults:' must be a map"),
-		Entry("rejects a non-string defaults key", "defaults: {1: x}\n", "non-string key in 'defaults:'"),
 	)
+
+	Context("when keepakonf.yaml has a non-string key", func() {
+		It("reads it in its string form and warns", func() {
+			dir := confdir()
+			write(dir, "keepakonf.yaml", "1: x\n")
+
+			_, warnings := loadOK(dir)
+			Expect(warnings).To(ContainSubstring("unknown key '1'"))
+		})
+	})
+
+	Context("when a default name is a non-string key", func() {
+		It("reads it in its string form", func() {
+			dir := confdir()
+			write(dir, "keepakonf.yaml", "defaults: {1: x}\n")
+
+			_, warnings := loadOK(dir)
+			Expect(warnings).To(BeEmpty())
+		})
+	})
 
 	DescribeTable("when a reserved name is given as a default",
 		func(name string) {

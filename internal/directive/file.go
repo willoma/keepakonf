@@ -3,7 +3,9 @@ package directive
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -18,6 +20,15 @@ type (
 		Target Target
 		// Content is the verbatim content to place.
 		Content []byte
+	}
+
+	// fileArgs is the `type: file` directive body as written.
+	fileArgs struct {
+		Envelope `yaml:",inline"`
+
+		Path    *string              `yaml:"path"`
+		Content *string              `yaml:"content"`
+		Unknown map[string]yaml.Node `yaml:",inline"`
 	}
 
 	// Target is where a `file` directive lands.
@@ -42,10 +53,8 @@ type (
 
 // Static file-directive errors.
 var (
-	errContentRequired  = errors.New("'file' requires 'content'")
-	errContentNotScalar = errors.New("'content' must be a scalar")
-	errPathRequired     = errors.New("'file' requires 'path'")
-	errPathNotString    = errors.New("'path' must be a string")
+	errContentRequired = errors.New("'file' requires 'content'")
+	errPathRequired    = errors.New("'file' requires 'path'")
 )
 
 // Check checks existence plus byte-exact content at the managed path.
@@ -113,23 +122,6 @@ func (file *File) resolveTarget(raw string) error {
 	return nil
 }
 
-// parseContent parses the required `content:` argument into the file.
-func (file *File) parseContent(args map[string]*yaml.Node) error {
-	node, found := args["content"]
-	if !found {
-		return errContentRequired
-	}
-
-	content, isScalar := scalar(node)
-	if !isScalar {
-		return errContentNotScalar
-	}
-
-	file.Content = []byte(content)
-
-	return nil
-}
-
 func (target HomeTarget) abs(home string) string {
 	return filepath.Join(home, target.Rel)
 }
@@ -139,26 +131,28 @@ func (target SystemTarget) abs(string) string {
 }
 
 // buildFile validates the arguments of a `type: file` directive.
-func buildFile(args map[string]*yaml.Node) (Kind, error) {
-	if err := checkArgs(args, "path", "content"); err != nil {
-		return nil, fmt.Errorf("file: %w", err)
-	}
+func buildFile(raw *yaml.Node) (Kind, error) {
+	var args fileArgs
 
-	rawNode, found := args["path"]
-	if !found {
-		return nil, errPathRequired
-	}
-
-	if rawNode.Tag != "!!str" {
-		return nil, errPathNotString
-	}
-
-	file := &File{}
-	if err := file.resolveTarget(rawNode.Value); err != nil {
+	if err := raw.Decode(&args); err != nil {
+		//nolint:wrapcheck // config translates yaml decode errors
 		return nil, err
 	}
 
-	if err := file.parseContent(args); err != nil {
+	if keys := slices.Sorted(maps.Keys(args.Unknown)); len(keys) > 0 {
+		return nil, fmt.Errorf("file: %w '%s'", errUnrecognizedArgument, keys[0])
+	}
+
+	if args.Path == nil {
+		return nil, errPathRequired
+	}
+
+	if args.Content == nil {
+		return nil, errContentRequired
+	}
+
+	file := &File{Content: []byte(*args.Content)}
+	if err := file.resolveTarget(*args.Path); err != nil {
 		return nil, err
 	}
 

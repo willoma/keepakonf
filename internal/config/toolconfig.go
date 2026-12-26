@@ -3,13 +3,24 @@ package config
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/version"
 )
+
+// toolFile is the keepakonf.yaml body: recognized keys plus unknown
+// keys kept for forward-compatible warnings.
+type toolFile struct {
+	Remote   yaml.Node            `yaml:"remote"`
+	Version  yaml.Node            `yaml:"version"`
+	Defaults defaults             `yaml:"defaults"`
+	Unknown  map[string]yaml.Node `yaml:",inline"`
+}
 
 func warnf(w io.Writer, format string, args ...any) {
 	//nolint:errcheck // best-effort warning — nothing left to do if it fails
@@ -28,9 +39,9 @@ func loadToolConfig(dir string, warnw io.Writer) (*Scope, error) {
 		return nil, atf(path, "missing required tool settings file keepakonf.yaml")
 	}
 
-	root, err := parseFile(path)
+	root, err := decodeDocument(path)
 	if err != nil {
-		return nil, err
+		return nil, at(path, err)
 	}
 
 	if isNull(root) {
@@ -41,59 +52,33 @@ func loadToolConfig(dir string, warnw io.Writer) (*Scope, error) {
 		return nil, atf(path, "expected a YAML map of tool settings")
 	}
 
-	for i := 0; i < len(root.Content); i += 2 {
-		key, value := root.Content[i], root.Content[i+1]
-		if key.Tag != tagString {
-			return nil, atf(path, "non-string key in keepakonf.yaml")
-		}
+	var file toolFile
 
-		if err := scope.toolSetting(path, key.Value, value, warnw); err != nil {
-			return nil, err
-		}
+	if err := root.Decode(&file); err != nil {
+		return nil, at(path, yamlError(err))
+	}
+
+	file.warn(path, warnw)
+
+	if err := scope.loadDefaults(file.Defaults); err != nil {
+		return nil, at(path, err)
 	}
 
 	return scope, nil
 }
 
-// toolSetting handles one top-level key of keepakonf.yaml.
-func (scope *Scope) toolSetting(path, key string, value *yaml.Node, warnw io.Writer) error {
-	switch key {
-	case "remote":
-		if value.Tag != tagString && !isNull(value) {
-			warnf(warnw, "%s: 'remote' should be a string — ignored", path)
-		}
-	case "version":
-		if value.Tag == tagString && version.Newer(value.Value, version.Version) {
-			warnf(warnw, "keepakonf.yaml was written by keepakonf %s; you are running %s",
-				value.Value, version.Version)
-		}
-	case "defaults":
-		return scope.loadDefaults(path, value)
-	default:
+// warn emits warnings for tolerated keepakonf.yaml quirks.
+func (file *toolFile) warn(path string, warnw io.Writer) {
+	if file.Remote.Kind != 0 && file.Remote.Tag != tagString && !isNull(&file.Remote) {
+		warnf(warnw, "%s: 'remote' should be a string — ignored", path)
+	}
+
+	if file.Version.Tag == tagString && version.Newer(file.Version.Value, version.Version) {
+		warnf(warnw, "keepakonf.yaml was written by keepakonf %s; you are running %s",
+			file.Version.Value, version.Version)
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(file.Unknown)) {
 		warnf(warnw, "ignoring unknown key '%s' in keepakonf.yaml", key)
 	}
-
-	return nil
-}
-
-// loadDefaults collects keepakonf.yaml's `defaults:` map into the scope.
-func (scope *Scope) loadDefaults(path string, value *yaml.Node) error {
-	if value.Kind != yaml.MappingNode {
-		return atf(path, "'defaults:' must be a map")
-	}
-
-	for i := 0; i < len(value.Content); i += 2 {
-		name, val := value.Content[i], value.Content[i+1]
-		if name.Tag != tagString {
-			return atf(path, "non-string key in 'defaults:'")
-		}
-
-		if err := checkScopeName(path, name.Value); err != nil {
-			return err
-		}
-
-		scope.set(name.Value, val)
-	}
-
-	return nil
 }

@@ -6,6 +6,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
 )
@@ -17,9 +18,12 @@ import (
 func parseFile(y string) (*directive.Directive, error) {
 	GinkgoHelper()
 
-	parsed, err := directive.Parse("g", 0, node("type: file\n"+y))
+	parsed := &directive.Directive{}
+	if err := yaml.Unmarshal([]byte("type: file\n"+y), parsed); err != nil {
+		return nil, err
+	}
 
-	return parsed, err
+	return parsed, nil
 }
 
 var _ = Describe("Parsing a file directive", func() {
@@ -29,16 +33,17 @@ var _ = Describe("Parsing a file directive", func() {
 		},
 		Entry("requires 'path' when content is present", "content: y\n", "'file' requires 'path'"),
 		Entry("requires 'path' when no arguments are given", "", "'file' requires 'path'"),
+		Entry("requires 'path' when path is null", "path: ~\ncontent: x\n", "'file' requires 'path'"),
 		Entry("requires 'content' when path is present", "path: x\n", "'file' requires 'content'"),
+		Entry("requires 'content' when content is null", "path: x\ncontent: ~\n", "'file' requires 'content'"),
 	)
 
-	DescribeTable("when path is not a string",
+	DescribeTable("when path is not a scalar",
 		func(y string) {
-			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("'path' must be a string")))
+			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("cannot construct")))
 		},
-		Entry("rejects a number", "path: 42\ncontent: x\n"),
 		Entry("rejects a list", "path: [x]\ncontent: x\n"),
-		Entry("rejects null", "path:\ncontent: x\n"),
+		Entry("rejects a map", "path: {a: b}\ncontent: x\n"),
 	)
 
 	DescribeTable("when content is a scalar",
@@ -53,11 +58,10 @@ var _ = Describe("Parsing a file directive", func() {
 
 	DescribeTable("when content is not a scalar",
 		func(y string) {
-			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("'content' must be a scalar")))
+			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("cannot construct")))
 		},
 		Entry("rejects a list", "path: x\ncontent: [a, b]\n"),
 		Entry("rejects a map", "path: x\ncontent: {k: v}\n"),
-		Entry("rejects null", "path: x\ncontent: ~\n"),
 	)
 
 	Describe("Resolving the path", func() {
@@ -70,6 +74,7 @@ var _ = Describe("Parsing a file directive", func() {
 			Entry("resolves a plain relative path under home", ".config/x", ".config/x"),
 			Entry("resolves a ~/ path under home", "~/a/b", "a/b"),
 			Entry("resolves .. components", "a/../b", "b"),
+			Entry("resolves a number in its string form", "42", "42"),
 		)
 
 		DescribeTable("when the path is empty",

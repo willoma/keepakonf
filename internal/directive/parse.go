@@ -2,12 +2,7 @@ package directive
 
 import (
 	"errors"
-	"fmt"
-	"maps"
-	"slices"
 	"strings"
-
-	"go.yaml.in/yaml/v4"
 )
 
 // Static parse errors.
@@ -16,32 +11,6 @@ var (
 	errPathEscapesHome      = errors.New("'path' escapes the target user's home")
 	errPathEmpty            = errors.New("'path' must not be empty")
 )
-
-// checkArgs rejects any argument not in allowed.
-func checkArgs(args map[string]*yaml.Node, allowed ...string) error {
-	for _, key := range slices.Sorted(maps.Keys(args)) {
-		if !slices.Contains(allowed, key) {
-			return fmt.Errorf("%w '%s'", errUnrecognizedArgument, key)
-		}
-	}
-
-	return nil
-}
-
-// scalar returns a YAML scalar in its string form — strings, numbers
-// and booleans only; maps, sequences and null are not scalars.
-func scalar(node *yaml.Node) (string, bool) {
-	if node.Kind != yaml.ScalarNode {
-		return "", false
-	}
-
-	switch node.Tag {
-	case "!!str", "!!int", "!!float", "!!bool":
-		return node.Value, true
-	default:
-		return "", false
-	}
-}
 
 // cleanRelative resolves `.` and `..` components of a home-relative
 // path. Escaping home or ending empty is an error.

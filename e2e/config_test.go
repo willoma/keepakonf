@@ -43,7 +43,6 @@ var _ = Describe("Loading the configuration", func() {
 		Entry("rejects 'dconf' as an unknown type", "a.yaml", "- type: dconf\n", "unknown directive type 'dconf'"),
 		Entry("rejects an unknown directive type", "a.yaml", "- type: bogus\n", "unknown directive type 'bogus'"),
 		Entry("rejects a scalar group file", "a.yaml", "nope\n", "expected a list of directives or a map"),
-		Entry("rejects a non-string group key", "a.yaml", "1: x\n", "non-string key"),
 		Entry("rejects a reserved group default", "a.yaml", "type: file\n", "reserved"),
 	)
 

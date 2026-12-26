@@ -5,6 +5,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.yaml.in/yaml/v4"
 )
 
 var _ = Describe("Parsing a group file", func() {
@@ -15,15 +16,50 @@ var _ = Describe("Parsing a group file", func() {
 
 			Expect(load(dir)).Error().To(beLoadError(filepath.Join(dir, "a.yaml"), expected))
 		},
-		Entry("rejects an empty file", "", "expected a list of directives or a map"),
 		Entry("rejects a scalar", "nope\n", "expected a list of directives or a map"),
-		Entry("rejects a non-string key", "1: x\n", "non-string key in group file"),
-		Entry("rejects a non-string description", "description: 5\n", "'description' must be a string"),
 		Entry("rejects non-list directives", "directives: nope\n", "'directives' must be a list"),
-		Entry("rejects a non-string depends entry", "depends: [5]\n", "'depends' entries must be group names (strings)"),
 		Entry("rejects invalid YAML", "- [unclosed\n", "invalid YAML"),
 		Entry("rejects a reserved default name", "type: file\n", "cannot be set as a default"),
 	)
+
+	Context("when a group file is empty", func() {
+		It("loads an empty group", func() {
+			dir := confdir()
+			write(dir, "a.yaml", "")
+
+			Expect(
+				loadOK(dir),
+			).To(HaveField("Groups", HaveExactElements(
+				And(
+					HaveField("Name", Equal("a")),
+					HaveField("Directives", BeEmpty()),
+				),
+			)))
+		})
+	})
+
+	Context("when a group file has a non-string key", func() {
+		It("reads it as a default argument name", func() {
+			dir := confdir()
+			write(dir, "a.yaml", "1: x\n")
+
+			_, warnings := loadOK(dir)
+			Expect(warnings).To(BeEmpty())
+		})
+	})
+
+	Context("when a group file has a non-string description", func() {
+		It("reads it in its string form", func() {
+			dir := confdir()
+			write(dir, "a.yaml", "description: 5\n")
+
+			Expect(
+				loadOK(dir),
+			).To(HaveField("Groups", HaveExactElements(
+				HaveField("Description", Equal("5")),
+			)))
+		})
+	})
 
 	Context("when a group file is a bare directive list", func() {
 		It("parses the group", func() {
@@ -55,7 +91,7 @@ var _ = Describe("Parsing a group file", func() {
 				And(
 					HaveField("Name", Equal("a")),
 					HaveField("Description", Equal("Desktop")),
-					HaveField("When", Not(BeNil())),
+					HaveField("When.Kind", Equal(yaml.MappingNode)),
 					HaveField("Directives", BeEmpty()),
 				),
 				And(
@@ -86,6 +122,23 @@ var _ = Describe("Parsing a group file", func() {
 		Entry("accepts a list", "depends: [base]\n", []string{"base"}),
 		Entry("accepts null", "depends:\n", nil),
 		Entry("accepts its absence", "[]\n", nil),
+	)
+
+	DescribeTable("when a depends entry is a non-string value",
+		func(depends string) {
+			dir := confdir()
+			write(dir, "5.yaml", "[]\n")
+			write(dir, "a.yaml", depends)
+
+			Expect(
+				loadOK(dir),
+			).To(HaveField("Groups", HaveExactElements(
+				HaveField("Name", Equal("5")),
+				HaveField("Name", Equal("a")),
+			)))
+		},
+		Entry("reads a number name in its string form", "depends: 5\n"),
+		Entry("reads a number entry in its string form", "depends: [5]\n"),
 	)
 
 	Context("when a directive is malformed", func() {

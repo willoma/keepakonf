@@ -8,44 +8,42 @@ import (
 	"github.com/willoma/keepakonf/internal/directive"
 )
 
-// node parses a YAML document into its root node.
-func node(y string) *yaml.Node {
+// parseDirective parses a directive from its YAML document.
+//
+//nolint:wrapcheck // test helper passes the parse error through to Gomega
+func parseDirective(y string) (*directive.Directive, error) {
 	GinkgoHelper()
 
-	var doc yaml.Node
+	parsed := &directive.Directive{}
+	if err := yaml.Unmarshal([]byte(y), parsed); err != nil {
+		return nil, err
+	}
 
-	Expect(yaml.Unmarshal([]byte(y), &doc)).To(Succeed())
-	Expect(doc.Content).NotTo(BeEmpty())
-
-	return doc.Content[0]
+	return parsed, nil
 }
 
 var _ = Describe("Parsing a directive", func() {
 	DescribeTable("when a directive envelope is malformed",
 		func(y, expected string) {
-			Expect(directive.Parse("g", 2, node(y))).Error().To(MatchError(And(
-				ContainSubstring("group 'g', directive #2:"),
-				ContainSubstring(expected),
-			)))
+			Expect(parseDirective(y)).Error().To(MatchError(ContainSubstring(expected)))
 		},
-		Entry("names group and index for a non-map directive", "- nope\n", "expected a map"),
-		Entry("names group and index for a missing type", "path: x\ncontent: y\n", "missing required 'type'"),
-		Entry("names group and index for a non-string type", "type: 5\n", "'type' must be a string"),
-		Entry("names group and index for a non-string key", "type: file\n1: x\n", "non-string key"),
-		Entry("names group and index for unknown 'package'",
-			"type: package\n", "unknown directive type 'package'"),
-		Entry("names group and index for unknown 'dconf'",
-			"type: dconf\n", "unknown directive type 'dconf'"),
-		Entry("names group and index for an unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
+		Entry("rejects a non-map directive", "- nope\n", "expected a map"),
+		Entry("rejects a missing type", "path: x\ncontent: y\n", "missing required 'type'"),
+		Entry("rejects a non-scalar type", "type: [a]\n", "cannot construct"),
+		Entry("reads a number type in its string form", "type: 5\n", "unknown directive type '5'"),
+		Entry("reads a non-string key as an argument name", "type: file\n1: x\n", "unrecognized argument '1'"),
+		Entry("rejects unknown 'package'", "type: package\n", "unknown directive type 'package'"),
+		Entry("rejects unknown 'dconf'", "type: dconf\n", "unknown directive type 'dconf'"),
+		Entry("rejects an unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
 	)
 
 	Context("when the envelope is valid", func() {
 		It("parses the type and the file payload", func() {
 			Expect(
-				directive.Parse("g", 0, node("type: file\npath: .x\ncontent: hi\n")),
+				parseDirective("type: file\npath: .x\ncontent: hi\n"),
 			).To(And(
 				HaveField("Type", Equal("file")),
-				HaveField("When", BeNil()),
+				HaveField("When.Kind", BeZero()),
 				HaveField("Kind", And(
 					BeAssignableToTypeOf(&directive.File{}),
 					HaveField("Target", Equal(directive.HomeTarget{Rel: ".x"})),
@@ -56,10 +54,8 @@ var _ = Describe("Parsing a directive", func() {
 
 		It("keeps the `when` node raw and out of the file args", func() {
 			Expect(
-				directive.Parse("g", 0,
-					node("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n")),
+				parseDirective("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n"),
 			).To(And(
-				HaveField("When", Not(BeNil())),
 				HaveField("When.Kind", Equal(yaml.MappingNode)),
 				HaveField("Kind", BeAssignableToTypeOf(&directive.File{})),
 			))
@@ -67,11 +63,10 @@ var _ = Describe("Parsing a directive", func() {
 	})
 
 	Context("when a file directive is malformed", func() {
-		It("names the group and index for a missing argument", func() {
-			Expect(directive.Parse("g", 2, node("type: file\npath: x\n"))).Error().To(MatchError(And(
-				ContainSubstring("group 'g', directive #2:"),
-				ContainSubstring("'file' requires 'content'"),
-			)))
+		It("names the missing argument", func() {
+			Expect(parseDirective("type: file\npath: x\n")).Error().To(
+				MatchError(ContainSubstring("'file' requires 'content'")),
+			)
 		})
 	})
 

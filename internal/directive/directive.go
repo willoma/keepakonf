@@ -26,8 +26,15 @@ type (
 		Describe(env Env) string
 	}
 
+	// Envelope is the directive envelope — inlined into each kind's
+	// argument struct.
+	Envelope struct {
+		Type string    `yaml:"type"`
+		When yaml.Node `yaml:"when"`
+	}
+
 	// kindBuilder parses a directive type's arguments into its Kind.
-	kindBuilder func(args map[string]*yaml.Node) (Kind, error)
+	kindBuilder func(raw *yaml.Node) (Kind, error)
 
 	// Verdict is the outcome of checking one directive against the live
 	// system. The unexported verdict method seals the set to this package;
@@ -76,20 +83,16 @@ type (
 		Kind
 
 		// When is the raw envelope condition — parsed by the when ticket.
-		When *yaml.Node
+		When yaml.Node
 		// Type discriminates the kind.
 		Type string
 	}
 )
 
-// Static directive errors — wrapped with context where a message needs
-// the group, directive index or offending value.
 var (
-	errExpectedMap   = errors.New("expected a map of 'type' plus arguments")
-	errMissingType   = errors.New("missing required 'type'")
-	errNonStringKey  = errors.New("non-string key")
-	errTypeNotString = errors.New("'type' must be a string")
-	errUnknownType   = errors.New("unknown directive type")
+	errExpectedMap = errors.New("expected a map of 'type' plus arguments")
+	errMissingType = errors.New("missing required 'type'")
+	errUnknownType = errors.New("unknown directive type")
 
 	// kindBuilders maps a directive type to its argument parser.
 	kindBuilders = map[string]kindBuilder{ //nolint:gochecknoglobals // read-only registry
@@ -125,78 +128,35 @@ func (Skipped) Conforming() bool { return true }
 
 func (Skipped) verdict() {}
 
-// parseErrorf locates a malformed directive — group name and list index —
-// to build self-explanatory error messages; config adds the path prefix.
-func parseErrorf(group string, index int, err error) error {
-	return fmt.Errorf("group '%s', directive #%d: %w", group, index, err)
-}
-
-// Parse validates one directive's envelope and kind arguments. Errors
-// name the group, the directive index and the offending key.
-func Parse(group string, index int, raw *yaml.Node) (*Directive, error) {
+// UnmarshalYAML parses a directive's envelope and kind arguments.
+func (d *Directive) UnmarshalYAML(raw *yaml.Node) error {
 	if raw.Kind != yaml.MappingNode {
-		return nil, parseErrorf(group, index, errExpectedMap)
+		return errExpectedMap
 	}
 
-	parsed := &Directive{}
+	var envelope Envelope
 
-	args, err := parsed.scanEnvelope(group, index, raw)
-	if err != nil {
-		return nil, err
+	if err := raw.Decode(&envelope); err != nil {
+		//nolint:wrapcheck // config translates yaml decode errors
+		return err
 	}
 
-	if parsed.Type == "" {
-		return nil, parseErrorf(group, index, errMissingType)
+	if envelope.Type == "" {
+		return errMissingType
 	}
 
-	if err := parsed.parseKind(group, index, args); err != nil {
-		return nil, err
-	}
-
-	return parsed, nil
-}
-
-// scanEnvelope reads the map's pairs into the directive: `type` and
-// `when` are envelope keys, everything else lands in the returned args.
-func (d *Directive) scanEnvelope(group string, index int, raw *yaml.Node) (map[string]*yaml.Node, error) {
-	args := map[string]*yaml.Node{}
-
-	for i := 0; i < len(raw.Content); i += 2 {
-		key, value := raw.Content[i], raw.Content[i+1]
-		if key.Tag != "!!str" {
-			return nil, parseErrorf(group, index, errNonStringKey)
-		}
-
-		switch key.Value {
-		case "type":
-			if value.Tag != "!!str" {
-				return nil, parseErrorf(group, index, errTypeNotString)
-			}
-
-			d.Type = value.Value
-		case "when":
-			d.When = value
-		default:
-			args[key.Value] = value
-		}
-	}
-
-	return args, nil
-}
-
-// parseKind validates the type and parses its arguments into the
-// directive's kind.
-func (d *Directive) parseKind(group string, index int, args map[string]*yaml.Node) error {
-	builder, found := kindBuilders[d.Type]
+	builder, found := kindBuilders[envelope.Type]
 	if !found {
-		return parseErrorf(group, index, fmt.Errorf("%w '%s'", errUnknownType, d.Type))
+		return fmt.Errorf("%w '%s'", errUnknownType, envelope.Type)
 	}
 
-	kind, err := builder(args)
+	kind, err := builder(raw)
 	if err != nil {
-		return parseErrorf(group, index, err)
+		return err
 	}
 
+	d.Type = envelope.Type
+	d.When = envelope.When
 	d.Kind = kind
 
 	return nil
