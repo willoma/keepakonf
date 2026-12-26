@@ -70,15 +70,10 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	apply, err := flagBool(cmd, "apply")
-	if err != nil {
-		return err
-	}
-
-	noApply, err := flagBool(cmd, "no-apply")
-	if err != nil {
-		return err
-	}
+	//nolint:errcheck // registered flag is always a bool
+	apply, _ := cmd.Flags().GetBool("apply")
+	//nolint:errcheck // registered flag is always a bool
+	noApply, _ := cmd.Flags().GetBool("no-apply")
 
 	cfg, err := config.Load(cmd.ErrOrStderr())
 	if err != nil {
@@ -120,16 +115,6 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	return errDrifted
-}
-
-// flagBool reads a boolean flag registered on the command tree.
-func flagBool(cmd *cobra.Command, name string) (bool, error) {
-	value, err := cmd.Flags().GetBool(name)
-	if err != nil {
-		return false, fmt.Errorf("reading --%s flag: %w", name, err)
-	}
-
-	return value, nil
 }
 
 // stdinIsTerminal reports whether the command's input is an interactive
