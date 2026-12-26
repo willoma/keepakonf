@@ -80,7 +80,7 @@ func writeFiles(dir string, files ...string) {
 	for i := 0; i < len(files); i += 2 {
 		path := filepath.Join(dir, files[i])
 		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
-		Expect(os.WriteFile(path, []byte(files[i+1]), 0o644)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(files[i+1]+"\n"), 0o644)).To(Succeed())
 	}
 }
 
@@ -98,7 +98,7 @@ func envValue(session *gexec.Session, name string) string {
 
 // fileGroup is a single-directive group file body.
 func fileGroup(path, content string) string {
-	return "- type: file\n  path: " + path + "\n  content: " + content + "\n"
+	return "- type: file\n  path: " + path + "\n  content: " + content
 }
 
 // A fake `sudo` — logs its argv, skips its own leading flags, execs the

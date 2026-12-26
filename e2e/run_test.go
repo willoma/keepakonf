@@ -29,7 +29,7 @@ var _ = Describe("Running the check engine", func() {
 				runKeepakonfWithExitCode(0, func(root string) {
 					writeConfig(root,
 						"keepakonf.yaml", "",
-						"a.yaml", fileGroup(".x", "hi"),
+						"a.yaml", fileGroup(".x", `"hi\n"`),
 					)
 					seedHome(root, ".x", "hi")
 				}),
