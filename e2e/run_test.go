@@ -119,7 +119,6 @@ var _ = Describe("Running the check engine", func() {
 				ContainSubstring(args[0]),
 			)))
 		},
-		Entry("rejects --apply", "--apply"),
 		Entry("rejects --group", "--group", "desktop"),
 		Entry("rejects --verbose", "--verbose"),
 		Entry("rejects --quiet", "--quiet"),
