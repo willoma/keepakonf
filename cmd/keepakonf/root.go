@@ -74,8 +74,16 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	apply, _ := cmd.Flags().GetBool("apply")
 	//nolint:errcheck // registered flag is always a bool
 	noApply, _ := cmd.Flags().GetBool("no-apply")
+	//nolint:errcheck // registered flag is always a []string
+	patterns, _ := cmd.Flags().GetStringArray("group")
 
 	cfg, err := config.Load(cmd.ErrOrStderr())
+	if err != nil {
+		//nolint:wrapcheck // config errors carry their own location context
+		return err
+	}
+
+	groups, err := cfg.Select(patterns)
 	if err != nil {
 		//nolint:wrapcheck // config errors carry their own location context
 		return err
@@ -88,7 +96,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	env := directive.Env{Home: home}
-	outcomes := engine.Check(cfg.Groups, env)
+	outcomes := engine.Check(groups, env)
 
 	if engine.AllConform(outcomes) {
 		cmd.Println("everything conforms")
@@ -107,7 +115,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return errDrifted
 	}
 
-	engine.Apply(cfg.Groups, env, outcomes)
+	engine.Apply(groups, env, outcomes)
 	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes)
 
 	if engine.AllConform(outcomes) {
@@ -148,10 +156,9 @@ func promptApply(cmd *cobra.Command) bool {
 }
 
 // unimplementedRunFlags rejects the run modifiers whose engines land in
-// later tickets — group selection (#77), verbosity (#78) — instead of
-// silently ignoring them.
+// later tickets — verbosity (#78) — instead of silently ignoring them.
 func unimplementedRunFlags(cmd *cobra.Command) error {
-	for _, name := range []string{"group", "verbose", "quiet"} {
+	for _, name := range []string{"verbose", "quiet"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s: %w", name, errNotImplemented)
 		}
