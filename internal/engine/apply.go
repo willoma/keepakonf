@@ -92,36 +92,82 @@ func isDrifted(verdict directive.Verdict) bool {
 
 // PrintVerdicts prints the post-apply per-group verdict: `converged`,
 // `blocked: <err>`, `aborted: <err>`, or the remaining drift and errors
-// listed under the group name. Untouched groups are hidden.
-func PrintVerdicts(w io.Writer, outcomes []GroupOutcome) {
+// listed under the group name. Untouched groups are hidden at Normal;
+// Quiet keeps only failures and halted groups, Verbose lists every
+// directive plus content diffs.
+func PrintVerdicts(w io.Writer, outcomes []GroupOutcome, verbosity Verbosity) {
 	for _, group := range outcomes {
-		if !group.touched() {
+		if verbosity == Quiet {
+			group.writeQuietVerdict(w)
+
+			continue
+		}
+
+		group.writeVerdict(w, verbosity)
+	}
+}
+
+// writeVerdict prints a group's Normal/Verbose post-apply verdict.
+func (group GroupOutcome) writeVerdict(w io.Writer, verbosity Verbosity) {
+	if !group.touched(verbosity) {
+		return
+	}
+
+	//nolint:errcheck // best-effort report output — nothing left to do if it fails
+	_, _ = fmt.Fprintln(w, group.verdictLine())
+
+	for _, outcome := range group.Outcomes {
+		if !show(outcome.Verdict, verbosity) {
 			continue
 		}
 
 		//nolint:errcheck // best-effort report output — nothing left to do if it fails
-		_, _ = fmt.Fprintln(w, group.verdictLine())
+		_, _ = fmt.Fprintln(w, "  "+outcomeLine(outcome))
 
-		for _, outcome := range group.Outcomes {
-			if outcome.Verdict.Conforming() {
-				continue
-			}
-
-			//nolint:errcheck // best-effort report output — nothing left to do if it fails
-			_, _ = fmt.Fprintln(w, "  "+outcomeLine(outcome))
+		if verbosity == Verbose {
+			printDetail(w, outcome)
 		}
 	}
 }
 
-// touched reports whether apply changed the group or anything in it
-// still doesn't conform — untouched groups stay hidden.
-func (group GroupOutcome) touched() bool {
+// writeQuietVerdict prints a group's quiet verdict — only halted groups
+// and failed directives appear.
+func (group GroupOutcome) writeQuietVerdict(w io.Writer) {
+	failures := group.failedOutcomes()
+	if group.stopped == nil && len(failures) == 0 {
+		return
+	}
+
+	//nolint:errcheck // best-effort report output — nothing left to do if it fails
+	_, _ = fmt.Fprintln(w, group.verdictLine())
+
+	for _, outcome := range failures {
+		//nolint:errcheck // best-effort report output — nothing left to do if it fails
+		_, _ = fmt.Fprintln(w, "  "+outcomeLine(outcome))
+	}
+}
+
+// failedOutcomes returns the group's Failed outcomes in declared order.
+func (group GroupOutcome) failedOutcomes() []DirectiveOutcome {
+	failures := make([]DirectiveOutcome, 0, len(group.Outcomes))
+	for _, outcome := range group.Outcomes {
+		if _, ok := outcome.Verdict.(directive.Failed); ok {
+			failures = append(failures, outcome)
+		}
+	}
+
+	return failures
+}
+
+// touched reports whether apply changed the group or the group has
+// something to show at verbosity — untouched groups stay hidden.
+func (group GroupOutcome) touched(verbosity Verbosity) bool {
 	if group.stopped != nil {
 		return true
 	}
 
 	for _, outcome := range group.Outcomes {
-		if outcome.mutated || !outcome.Verdict.Conforming() {
+		if outcome.mutated || show(outcome.Verdict, verbosity) {
 			return true
 		}
 	}
