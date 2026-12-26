@@ -1,8 +1,12 @@
 package directive_test
 
 import (
+	"os"
+	"path/filepath"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
 )
@@ -14,9 +18,12 @@ import (
 func parseFile(y string) (*directive.Directive, error) {
 	GinkgoHelper()
 
-	parsed, err := directive.Parse("g", 0, node("type: file\n"+y))
+	parsed := &directive.Directive{}
+	if err := yaml.Unmarshal([]byte("type: file\n"+y), parsed); err != nil {
+		return nil, err
+	}
 
-	return parsed, err
+	return parsed, nil
 }
 
 var _ = Describe("Parsing a file directive", func() {
@@ -26,16 +33,17 @@ var _ = Describe("Parsing a file directive", func() {
 		},
 		Entry("requires 'path' when content is present", "content: y\n", "'file' requires 'path'"),
 		Entry("requires 'path' when no arguments are given", "", "'file' requires 'path'"),
+		Entry("requires 'path' when path is null", "path: ~\ncontent: x\n", "'file' requires 'path'"),
 		Entry("requires 'content' when path is present", "path: x\n", "'file' requires 'content'"),
+		Entry("requires 'content' when content is null", "path: x\ncontent: ~\n", "'file' requires 'content'"),
 	)
 
-	DescribeTable("when path is not a string",
+	DescribeTable("when path is not a scalar",
 		func(y string) {
-			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("'path' must be a string")))
+			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("cannot construct")))
 		},
-		Entry("rejects a number", "path: 42\ncontent: x\n"),
 		Entry("rejects a list", "path: [x]\ncontent: x\n"),
-		Entry("rejects null", "path:\ncontent: x\n"),
+		Entry("rejects a map", "path: {a: b}\ncontent: x\n"),
 	)
 
 	DescribeTable("when content is a scalar",
@@ -50,11 +58,10 @@ var _ = Describe("Parsing a file directive", func() {
 
 	DescribeTable("when content is not a scalar",
 		func(y string) {
-			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("'content' must be a scalar")))
+			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("cannot construct")))
 		},
 		Entry("rejects a list", "path: x\ncontent: [a, b]\n"),
 		Entry("rejects a map", "path: x\ncontent: {k: v}\n"),
-		Entry("rejects null", "path: x\ncontent: ~\n"),
 	)
 
 	Describe("Resolving the path", func() {
@@ -67,6 +74,7 @@ var _ = Describe("Parsing a file directive", func() {
 			Entry("resolves a plain relative path under home", ".config/x", ".config/x"),
 			Entry("resolves a ~/ path under home", "~/a/b", "a/b"),
 			Entry("resolves .. components", "a/../b", "b"),
+			Entry("resolves a number in its string form", "42", "42"),
 		)
 
 		DescribeTable("when the path is empty",
@@ -117,4 +125,60 @@ var _ = Describe("Parsing a file directive", func() {
 		Entry("rejects 'depends'", "depends"),
 		Entry("rejects 'defaults'", "defaults"),
 	)
+})
+
+var _ = Describe("Checking a file directive", func() {
+	It("conforms when the live file matches the content", func() {
+		home := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(home, ".x"), []byte("hi"), 0o644)).To(Succeed())
+
+		parsed, err := parseFile("path: .x\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Check(directive.Env{Home: home})).To(Equal(directive.Conforms{}))
+	})
+
+	It("drifts when the live file differs, carrying both contents", func() {
+		home := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(home, ".x"), []byte("actual"), 0o644)).To(Succeed())
+
+		parsed, err := parseFile("path: .x\ncontent: wanted\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Check(directive.Env{Home: home})).To(And(
+			BeAssignableToTypeOf(directive.Drifted{}),
+			HaveField("Summary", Equal("content differs")),
+			HaveField("Live", HaveValue(Equal("actual"))),
+			HaveField("Expected", HaveValue(Equal("wanted"))),
+		))
+	})
+
+	It("fails when a directory sits at the managed path", func() {
+		home := GinkgoT().TempDir()
+		Expect(os.Mkdir(filepath.Join(home, ".x"), 0o755)).To(Succeed())
+
+		parsed, err := parseFile("path: .x\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Check(directive.Env{Home: home})).To(And(
+			BeAssignableToTypeOf(directive.Failed{}),
+			HaveField("Message", ContainSubstring("is a directory")),
+		))
+	})
+
+	It("describes a home target as its absolute path", func() {
+		parsed, err := parseFile("path: .config/x\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(
+			Equal("/home/willow/.config/x"),
+		)
+	})
+
+	It("describes a system target as itself", func() {
+		parsed, err := parseFile("path: /etc/fstab\ncontent: hi\n")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(parsed.Describe(directive.Env{Home: "/home/willow"})).To(Equal("/etc/fstab"))
+	})
 })

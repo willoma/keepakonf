@@ -1,30 +1,97 @@
 package directive
 
 import (
+	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/willoma/keepakonf/internal/fsops"
 )
 
-// File is a parsed `type: file` directive.
-type File struct {
-	// Target is where the managed file lands.
-	Target Target
-	// Content is the verbatim content to place.
-	Content []byte
+type (
+	// File is a parsed `type: file` directive.
+	File struct {
+		// Target is where the managed file lands.
+		Target Target
+		// Content is the verbatim content to place.
+		Content []byte
+	}
+
+	// fileArgs is the `type: file` directive body as written.
+	fileArgs struct {
+		Envelope `yaml:",inline"`
+
+		Path    *string              `yaml:"path"`
+		Content *string              `yaml:"content"`
+		Unknown map[string]yaml.Node `yaml:",inline"`
+	}
+
+	// Target is where a `file` directive lands.
+	Target interface {
+		// abs returns the absolute managed path under home.
+		abs(home string) string
+	}
+
+	// HomeTarget is a path under the target user's home — user scope.
+	HomeTarget struct {
+		// Rel is the cleaned path relative to home.
+		Rel string
+	}
+
+	// SystemTarget is an absolute path — system scope. Check and apply run
+	// locally until the elevation tickets route them through the helper.
+	SystemTarget struct {
+		// Path is the absolute managed path.
+		Path string
+	}
+)
+
+// Static file-directive errors.
+var (
+	errContentRequired = errors.New("'file' requires 'content'")
+	errPathRequired    = errors.New("'file' requires 'path'")
+)
+
+// Check checks existence plus byte-exact content at the managed path.
+// System targets are checked locally until the elevation tickets route
+// them through the helper.
+func (file *File) Check(env Env) Verdict {
+	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content))
 }
 
-// Check checks the live system against the directive. The check engine
-// ticket implements it.
-func (*File) Check(_ Env) Verdict {
-	return Verdict{}
+// Describe returns the one-line identity for reports — the absolute
+// managed path.
+func (file *File) Describe(env Env) string {
+	return file.Target.abs(env.Home)
 }
 
 // Apply mutates the live system toward the directive. The apply engine
 // ticket implements it.
 func (*File) Apply(_ Env) error {
 	return nil
+}
+
+// verdictOf maps an fsops check result to the directive verdict.
+func verdictOf(result fsops.Result) Verdict {
+	switch result.Status {
+	case fsops.Drifted:
+		return Drifted{
+			Summary:  result.Summary,
+			Live:     result.Live,
+			Expected: result.Expected,
+		}
+	case fsops.Failed:
+		return Failed{Message: result.Summary}
+	case fsops.Conforms:
+		return Conforms{}
+	default:
+		return Failed{Message: fmt.Sprintf("unknown check status %d", result.Status)}
+	}
 }
 
 // resolveTarget validates and normalizes `path:` into the file's
@@ -55,66 +122,37 @@ func (file *File) resolveTarget(raw string) error {
 	return nil
 }
 
-// parseContent parses the required `content:` argument into the file.
-func (file *File) parseContent(args map[string]*yaml.Node) error {
-	node, found := args["content"]
-	if !found {
-		return kindErrorf("'file' requires 'content'")
-	}
-
-	content, isScalar := scalar(node)
-	if !isScalar {
-		return kindErrorf("'content' must be a scalar")
-	}
-
-	file.Content = []byte(content)
-
-	return nil
+func (target HomeTarget) abs(home string) string {
+	return filepath.Join(home, target.Rel)
 }
 
-// Target is where a `file` directive lands.
-type Target interface {
-	target()
+func (target SystemTarget) abs(string) string {
+	return target.Path
 }
-
-// HomeTarget is a path under the target user's home — user scope.
-type HomeTarget struct {
-	// Rel is the cleaned path relative to home.
-	Rel string
-}
-
-func (HomeTarget) target() {}
-
-// SystemTarget is an absolute path — system scope. Check and apply run
-// locally until the elevation tickets route them through the helper.
-type SystemTarget struct {
-	// Path is the absolute managed path.
-	Path string
-}
-
-func (SystemTarget) target() {}
 
 // buildFile validates the arguments of a `type: file` directive.
-func buildFile(args map[string]*yaml.Node) (Kind, error) {
-	if err := checkArgs(args, "path", "content"); err != nil {
-		return nil, fmt.Errorf("file: %w", err)
-	}
+func buildFile(raw *yaml.Node) (Kind, error) {
+	var args fileArgs
 
-	rawNode, found := args["path"]
-	if !found {
-		return nil, kindErrorf("'file' requires 'path'")
-	}
-
-	if rawNode.Tag != "!!str" {
-		return nil, kindErrorf("'path' must be a string")
-	}
-
-	file := &File{}
-	if err := file.resolveTarget(rawNode.Value); err != nil {
+	if err := raw.Decode(&args); err != nil {
+		//nolint:wrapcheck // config translates yaml decode errors
 		return nil, err
 	}
 
-	if err := file.parseContent(args); err != nil {
+	if keys := slices.Sorted(maps.Keys(args.Unknown)); len(keys) > 0 {
+		return nil, fmt.Errorf("file: %w '%s'", errUnrecognizedArgument, keys[0])
+	}
+
+	if args.Path == nil {
+		return nil, errPathRequired
+	}
+
+	if args.Content == nil {
+		return nil, errContentRequired
+	}
+
+	file := &File{Content: []byte(*args.Content)}
+	if err := file.resolveTarget(*args.Path); err != nil {
 		return nil, err
 	}
 

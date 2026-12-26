@@ -1,38 +1,16 @@
 package directive
 
 import (
-	"maps"
-	"slices"
+	"errors"
 	"strings"
-
-	"go.yaml.in/yaml/v4"
 )
 
-// checkArgs rejects any argument not in allowed.
-func checkArgs(args map[string]*yaml.Node, allowed ...string) error {
-	for _, key := range slices.Sorted(maps.Keys(args)) {
-		if !slices.Contains(allowed, key) {
-			return kindErrorf("unrecognized argument '%s'", key)
-		}
-	}
-
-	return nil
-}
-
-// scalar returns a YAML scalar in its string form — strings, numbers
-// and booleans only; maps, sequences and null are not scalars.
-func scalar(node *yaml.Node) (string, bool) {
-	if node.Kind != yaml.ScalarNode {
-		return "", false
-	}
-
-	switch node.Tag {
-	case "!!str", "!!int", "!!float", "!!bool":
-		return node.Value, true
-	default:
-		return "", false
-	}
-}
+// Static parse errors.
+var (
+	errUnrecognizedArgument = errors.New("unrecognized argument")
+	errPathEscapesHome      = errors.New("'path' escapes the target user's home")
+	errPathEmpty            = errors.New("'path' must not be empty")
+)
 
 // cleanRelative resolves `.` and `..` components of a home-relative
 // path. Escaping home or ending empty is an error.
@@ -44,7 +22,7 @@ func cleanRelative(rel string) (string, error) {
 		case "", ".":
 		case "..":
 			if len(parts) == 0 {
-				return "", kindErrorf("'path' escapes the target user's home")
+				return "", errPathEscapesHome
 			}
 
 			parts = parts[:len(parts)-1]
@@ -54,7 +32,7 @@ func cleanRelative(rel string) (string, error) {
 	}
 
 	if len(parts) == 0 {
-		return "", kindErrorf("'path' must not be empty")
+		return "", errPathEmpty
 	}
 
 	return strings.Join(parts, "/"), nil

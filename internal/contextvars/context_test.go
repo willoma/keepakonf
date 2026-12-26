@@ -114,18 +114,28 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 	})
 })
 
+// knownVars builds a Context with distinct values per field and the
+// name → value map Var must accept for it.
+func knownVars() (ctx contextvars.Context, known map[string]string) {
+	ctx = contextvars.Context{
+		Hostname: "h", Os: "o", Arch: "a", Distrib: "d", Family: "f",
+		Version: "v", Codename: "c", Confdir: "cfg",
+	}
+
+	known = map[string]string{
+		"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
+		"family": "f", "version": "v", "codename": "c", "confdir": "cfg",
+	}
+
+	return ctx, known
+}
+
 var _ = Describe("Looking up a context var", func() {
 	Context("when a known name is queried", func() {
 		It("returns the field", func() {
-			ctx := contextvars.Context{
-				Hostname: "h", Os: "o", Arch: "a", Distrib: "d", Family: "f",
-				Version: "v", Codename: "c", Confdir: "cfg",
-			}
+			ctx, known := knownVars()
 
-			for name, expected := range map[string]string{
-				"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
-				"family": "f", "version": "v", "codename": "c", "confdir": "cfg",
-			} {
+			for name, expected := range known {
 				value, ok := ctx.Var(name)
 				Expect(ok).To(BeTrue(), name)
 				Expect(value).To(Equal(expected), name)
@@ -139,6 +149,24 @@ var _ = Describe("Looking up a context var", func() {
 			_, ok := ctx.Var("bogus")
 
 			Expect(ok).To(BeFalse())
+		})
+	})
+
+	Context("when listing the var names", func() {
+		It("matches the set Var accepts", func() {
+			ctx, known := knownVars()
+			names := contextvars.Names()
+
+			Expect(names).To(HaveLen(len(known)))
+
+			for name := range known {
+				Expect(names).To(ContainElement(name))
+			}
+
+			for _, name := range names {
+				_, ok := ctx.Var(name)
+				Expect(ok).To(BeTrue(), name)
+			}
 		})
 	})
 })

@@ -13,6 +13,19 @@ import (
 	"github.com/willoma/keepakonf/internal/elevate"
 )
 
+// Process exit codes.
+const (
+	// exitClean means the system conforms — or converged after apply.
+	exitClean = 0
+	// exitDrift means drift or directive failures remain.
+	exitDrift = 1
+	// exitFailure means an operational error aborted the run.
+	exitFailure = 2
+	// exitInterrupted means the run was terminated by a signal —
+	// 128 + SIGINT.
+	exitInterrupted = 130
+)
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -22,8 +35,9 @@ func main() {
 	os.Exit(code)
 }
 
-// run is the CLI entry point. It returns the process exit code:
-// 0 = clean / converged, 1 = drift or directive failures, 2 = operational error.
+// run is the CLI entry point. It returns the process exit code: exitClean
+// = clean / converged, exitDrift = drift or directive failures,
+// exitFailure = operational error.
 func run(ctx context.Context, argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// The system helper's re-exec flag — internal, never in help (ADR-0002).
 	if len(argv) > 0 && argv[0] == elevate.HelperArg {
@@ -38,13 +52,17 @@ func run(ctx context.Context, argv []string, stdin io.Reader, stdout, stderr io.
 
 	if err := root.ExecuteContext(ctx); err != nil {
 		if errors.Is(err, context.Canceled) {
-			return 130 // terminated by signal — 128 + SIGINT
+			return exitInterrupted
+		}
+
+		if errors.Is(err, errDrifted) {
+			return exitDrift
 		}
 
 		root.PrintErrf("keepakonf: %v\n", err)
 
-		return 2
+		return exitFailure
 	}
 
-	return 0
+	return exitClean
 }

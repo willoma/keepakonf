@@ -13,31 +13,24 @@ import (
 	. "github.com/onsi/gomega/success"
 )
 
-// runKeepakonfWithExitCode runs the binary isolated in a fresh config
-// root — a temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits
-// with code. files, when non-nil, is written under <tmp>/keepakonf
-// before the run (keepakonf.yaml is just one more key); nil leaves no
-// config dir. The returned session is finished — assert its output.
-func runKeepakonfWithExitCode(code int, files map[string]string, args ...string) *gexec.Session {
+// runKeepakonfWithExitCode runs the binary isolated in a fresh root — a
+// temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits with
+// code. setup, when non-nil, prepares the root before the run: the
+// config directory is <root>/keepakonf, the home root is <root> itself.
+// The returned session is finished — assert its output.
+func runKeepakonfWithExitCode(code int, setup func(root string), args ...string) *gexec.Session {
 	GinkgoHelper()
 
-	xdg := GinkgoT().TempDir()
+	root := GinkgoT().TempDir()
+	if setup != nil {
+		setup(root)
+	}
+
 	// Setenv replaces the entries in os.Environ (a plain append would
 	// leave duplicates when the runner already exports them); it is
 	// restored after the spec.
-	GinkgoT().Setenv("XDG_CONFIG_HOME", xdg)
-	GinkgoT().Setenv("HOME", xdg)
-
-	if files != nil {
-		dir := filepath.Join(xdg, "keepakonf")
-		Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
-
-		for name, content := range files {
-			path := filepath.Join(dir, name)
-			Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
-			Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
-		}
-	}
+	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
+	GinkgoT().Setenv("HOME", root)
 
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = os.Environ()
@@ -47,6 +40,48 @@ func runKeepakonfWithExitCode(code int, files map[string]string, args ...string)
 	Eventually(session).Should(gexec.Exit(code))
 
 	return session
+}
+
+// withConfig returns a setup function that seeds config files under
+// <root>/keepakonf, creating parent directories. files are name/content
+// pairs.
+func withConfig(files ...string) func(root string) {
+	return func(root string) {
+		writeConfig(root, files...)
+	}
+}
+
+// writeConfig writes config files under <root>/keepakonf, creating
+// parent directories. files are name/content pairs.
+func writeConfig(root string, files ...string) {
+	GinkgoHelper()
+
+	dir := filepath.Join(root, "keepakonf")
+	Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
+
+	writeFiles(dir, files...)
+}
+
+// seedHome writes live home files under <root>, creating parent
+// directories. files are name/content pairs.
+func seedHome(root string, files ...string) {
+	GinkgoHelper()
+
+	writeFiles(root, files...)
+}
+
+// writeFiles writes files under dir, creating parent directories.
+// files are name/content pairs.
+func writeFiles(dir string, files ...string) {
+	GinkgoHelper()
+
+	Expect(len(files)%2).To(BeZero(), "files must be name/content pairs")
+
+	for i := 0; i < len(files); i += 2 {
+		path := filepath.Join(dir, files[i])
+		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(files[i+1]+"\n"), 0o644)).To(Succeed())
+	}
 }
 
 // envValue extracts name's value from the env a session's command ran
@@ -63,7 +98,7 @@ func envValue(session *gexec.Session, name string) string {
 
 // fileGroup is a single-directive group file body.
 func fileGroup(path, content string) string {
-	return "- type: file\n  path: " + path + "\n  content: " + content + "\n"
+	return "- type: file\n  path: " + path + "\n  content: " + content
 }
 
 // A fake `sudo` — logs its argv, skips its own leading flags, execs the

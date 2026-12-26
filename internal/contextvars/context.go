@@ -12,13 +12,6 @@ import (
 	"github.com/willoma/keepakonf/internal/config"
 )
 
-// System files the vars are read from.
-const (
-	procHostname = "/proc/sys/kernel/hostname"
-	etcOSRelease = "/etc/os-release"
-	libOSRelease = "/usr/lib/os-release"
-)
-
 // Context holds the injected context variables — the set `when`
 // conditions may test.
 type Context struct {
@@ -41,6 +34,13 @@ type Context struct {
 	Codename string
 	Confdir  string
 }
+
+// System files the vars are read from.
+const (
+	procHostname = "/proc/sys/kernel/hostname"
+	etcOSRelease = "/etc/os-release"
+	libOSRelease = "/usr/lib/os-release"
+)
 
 // Names lists the context vars in display order — also the set `when`
 // may test (rejects anything else).
