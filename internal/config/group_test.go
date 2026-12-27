@@ -5,7 +5,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"go.yaml.in/yaml/v4"
 )
 
 var _ = Describe("Parsing a group file", func() {
@@ -91,7 +90,7 @@ var _ = Describe("Parsing a group file", func() {
 				And(
 					HaveField("Name", Equal("a")),
 					HaveField("Description", Equal("Desktop")),
-					HaveField("When.Kind", Equal(yaml.MappingNode)),
+					HaveField("When", Not(BeNil())),
 					HaveField("Directives", BeEmpty()),
 				),
 				And(
@@ -101,6 +100,19 @@ var _ = Describe("Parsing a group file", func() {
 			)))
 		})
 	})
+
+	DescribeTable("when a group's when condition is malformed",
+		func(content, expected string) {
+			dir := confdir()
+			write(dir, "a.yaml", content)
+
+			Expect(load(dir)).Error().To(beLoadError(
+				filepath.Join(dir, "a.yaml"), "group 'a'", expected,
+			))
+		},
+		Entry("rejects an unknown var", "when: {hostnam: x}\ndirectives: []\n", "unknown context var 'hostnam'"),
+		Entry("rejects a scalar", "when: hostname\ndirectives: []\n", "'when' must be a map or a list of maps"),
+	)
 
 	DescribeTable("for the depends key",
 		func(content string, expected []string) {

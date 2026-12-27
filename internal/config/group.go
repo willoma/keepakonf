@@ -7,6 +7,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/when"
 )
 
 type (
@@ -21,9 +22,9 @@ type (
 		// Defaults holds the group's default arguments — its top-level keys
 		// other than the reserved ones. Stored raw; consumed by the cascade.
 		Defaults *Scope
-		// When is the raw envelope condition — parsed by the when ticket;
-		// conjoins with each directive's own `when`.
-		When yaml.Node
+		// When is the envelope condition — the whole group is skipped when
+		// it doesn't match; conjoins with each directive's own `when`.
+		When *when.Cond
 		// Directives in declared order.
 		Directives []*directive.Directive
 	}
@@ -101,7 +102,16 @@ func (group *Group) parseRoot(root *yaml.Node) (directives, error) {
 
 		group.Description = file.Description
 		group.Depends = file.Depends
-		group.When = file.When
+
+		if file.When.Kind != 0 {
+			cond, err := when.Parse(&file.When)
+			if err != nil {
+				//nolint:wrapcheck // parseGroup attaches the file and group context
+				return nil, err
+			}
+
+			group.When = cond
+		}
 
 		if err := group.Defaults.loadDefaults(file.Defaults); err != nil {
 			return nil, err

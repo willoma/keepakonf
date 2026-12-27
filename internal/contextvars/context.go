@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/willoma/keepakonf/internal/config"
+	"github.com/willoma/keepakonf/internal/when"
 )
 
 // Context holds the injected context variables — the set `when`
@@ -45,9 +46,7 @@ const (
 // Names lists the context vars in display order — also the set `when`
 // may test (rejects anything else).
 func Names() []string {
-	return []string{
-		"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
-	}
+	return when.Names()
 }
 
 // Var returns a context var by name — the set `when` conditions may

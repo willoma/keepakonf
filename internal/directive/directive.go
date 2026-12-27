@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/willoma/keepakonf/internal/when"
 )
 
 type (
@@ -82,8 +84,8 @@ type (
 		// Kind is the parsed type-specific payload.
 		Kind
 
-		// When is the raw envelope condition — parsed by the when ticket.
-		When yaml.Node
+		// When is the envelope condition — nil when unconditional.
+		When *when.Cond
 		// Type discriminates the kind.
 		Type string
 	}
@@ -150,13 +152,25 @@ func (d *Directive) UnmarshalYAML(raw *yaml.Node) error {
 		return fmt.Errorf("%w '%s'", errUnknownType, envelope.Type)
 	}
 
+	var cond *when.Cond
+
+	if envelope.When.Kind != 0 {
+		parsed, err := when.Parse(&envelope.When)
+		if err != nil {
+			//nolint:wrapcheck // config attaches the file, group and directive context
+			return err
+		}
+
+		cond = parsed
+	}
+
 	kind, err := builder(raw)
 	if err != nil {
 		return err
 	}
 
 	d.Type = envelope.Type
-	d.When = envelope.When
+	d.When = cond
 	d.Kind = kind
 
 	return nil
