@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/willoma/keepakonf/internal/config"
+	"github.com/willoma/keepakonf/internal/contextvars"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/version"
@@ -91,7 +92,8 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	env := directive.Env{Home: home}
-	outcomes := engine.Check(groups, env)
+	ctx := contextvars.Gather(cfg.Dir)
+	outcomes := engine.Check(&ctx, groups, env)
 
 	if engine.AllConform(outcomes) {
 		reportConformance(cmd, outcomes, verbosity)

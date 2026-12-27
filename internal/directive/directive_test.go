@@ -38,6 +38,15 @@ var _ = Describe("Parsing a directive", func() {
 		Entry("rejects unknown 'package'", "type: package\n", "unknown directive type 'package'"),
 		Entry("rejects unknown 'dconf'", "type: dconf\n", "unknown directive type 'dconf'"),
 		Entry("rejects an unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
+		Entry("rejects an unknown var in 'when'",
+			"type: file\npath: x\ncontent: y\nwhen: {hostnam: x}\n",
+			"unknown context var 'hostnam'"),
+		Entry("rejects a scalar 'when'",
+			"type: file\npath: x\ncontent: y\nwhen: hostname\n",
+			"'when' must be a map or a list of maps"),
+		Entry("rejects a non-string 'when' value",
+			"type: file\npath: x\ncontent: y\nwhen: {hostname: [1]}\n",
+			"'when' values for 'hostname' must be strings"),
 	)
 
 	Context("when the envelope is valid", func() {
@@ -46,7 +55,7 @@ var _ = Describe("Parsing a directive", func() {
 				parseDirective("type: file\npath: .x\ncontent: hi\n"),
 			).To(And(
 				HaveField("Type", Equal("file")),
-				HaveField("When.Kind", BeZero()),
+				HaveField("When", BeNil()),
 				HaveField("Kind", And(
 					BeAssignableToTypeOf(&directive.File{}),
 					HaveField("Target", Equal(directive.HomeTarget{Rel: ".x"})),
@@ -55,11 +64,11 @@ var _ = Describe("Parsing a directive", func() {
 			))
 		})
 
-		It("keeps the `when` node raw and out of the file args", func() {
+		It("parses the `when` condition out of the file args", func() {
 			Expect(
 				parseDirective("type: file\npath: x\ncontent: y\nwhen: {hostname: h}\n"),
 			).To(And(
-				HaveField("When.Kind", Equal(yaml.MappingNode)),
+				HaveField("When", Not(BeNil())),
 				HaveField("Kind", BeAssignableToTypeOf(&directive.File{})),
 			))
 		})

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
 )
 
@@ -35,6 +34,13 @@ type (
 		// didn't.
 		stopped *halt
 	}
+
+	// halt explains why apply didn't fully run a group — a group is applied
+	// whole or not at all.
+	halt struct {
+		blocked bool
+		message string
+	}
 )
 
 const (
@@ -47,35 +53,6 @@ const (
 	Verbose
 )
 
-// Check checks every directive in every group — errors never abort the
-// survey.
-func Check(groups []*config.Group, env directive.Env) []GroupOutcome {
-	outcomes := make([]GroupOutcome, 0, len(groups))
-
-	for _, group := range groups {
-		outcomes = append(outcomes, GroupOutcome{
-			Name:     group.Name,
-			Outcomes: checkGroup(group, env),
-		})
-	}
-
-	return outcomes
-}
-
-// checkGroup checks one group's directives in declared order.
-func checkGroup(group *config.Group, env directive.Env) []DirectiveOutcome {
-	outcomes := make([]DirectiveOutcome, 0, len(group.Directives))
-
-	for _, item := range group.Directives {
-		outcomes = append(outcomes, DirectiveOutcome{
-			Label:   item.Describe(env),
-			Verdict: item.Check(env),
-		})
-	}
-
-	return outcomes
-}
-
 // AllConform reports whether every directive in every group conforms.
 func AllConform(outcomes []GroupOutcome) bool {
 	for _, group := range outcomes {
@@ -87,40 +64,6 @@ func AllConform(outcomes []GroupOutcome) bool {
 	}
 
 	return true
-}
-
-// PrintReport prints the drift report: directives grouped by group in
-// run order and filtered by verbosity — Normal hides conforming and
-// skipped directives and conforming groups, Verbose lists everything
-// plus content diffs, Quiet prints errors only.
-func PrintReport(w io.Writer, outcomes []GroupOutcome, verbosity Verbosity) {
-	for _, group := range outcomes {
-		group.writeReport(w, verbosity)
-	}
-}
-
-// writeReport prints a group's shown outcomes under its header.
-func (group GroupOutcome) writeReport(w io.Writer, verbosity Verbosity) {
-	header := false
-
-	for _, outcome := range group.Outcomes {
-		if !show(outcome.Verdict, verbosity) {
-			continue
-		}
-
-		if !header {
-			//nolint:errcheck // best-effort report output — nothing left to do if it fails
-			_, _ = fmt.Fprintln(w, group.Name+":")
-			header = true
-		}
-
-		//nolint:errcheck // best-effort report output — nothing left to do if it fails
-		_, _ = fmt.Fprintln(w, "  "+outcomeLine(outcome))
-
-		if verbosity == Verbose {
-			printDetail(w, outcome)
-		}
-	}
 }
 
 // show reports whether a verdict appears in the report at verbosity.

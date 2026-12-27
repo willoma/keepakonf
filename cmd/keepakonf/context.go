@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/contextvars"
 )
 
@@ -14,7 +15,8 @@ func newContextCommand() *cobra.Command {
 		Short: "Print the injected context vars and exit",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := contextvars.Gather()
+			confdir, _ := config.Dir() //nolint:errcheck // an undetermined confdir is reported as missing, not fatal
+			ctx := contextvars.Gather(confdir)
 
 			var missing []string
 
