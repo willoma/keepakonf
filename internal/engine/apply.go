@@ -8,13 +8,6 @@ import (
 	"github.com/willoma/keepakonf/internal/directive"
 )
 
-// halt explains why apply didn't fully run a group — a group is applied
-// whole or not at all.
-type halt struct {
-	blocked bool
-	message string
-}
-
 // Apply applies drifted directives in run order. A group is applied
 // whole or not at all: a directive that couldn't be checked blocks the
 // group untouched, and an apply failure aborts the rest of the group.
