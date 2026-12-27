@@ -34,12 +34,12 @@ var _ = Describe("Loading keepakonf.yaml", func() {
 	})
 
 	Context("when a default name is a non-string key", func() {
-		It("reads it in its string form", func() {
+		It("reads it in its string form and warns it was never consumed", func() {
 			dir := confdir()
 			write(dir, "keepakonf.yaml", "defaults: {1: x}\n")
 
 			_, warnings := loadOK(dir)
-			Expect(warnings).To(BeEmpty())
+			Expect(warnings).To(ContainSubstring("default '1' was never consumed"))
 		})
 	})
 

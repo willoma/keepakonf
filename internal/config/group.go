@@ -56,7 +56,7 @@ var (
 // or a map with the reserved keys `description`, `depends`,
 // `directives:`, `when` — every other top-level key is a group-level
 // default argument. An empty file is an empty group.
-func parseGroup(path, name string) (*Group, error) {
+func parseGroup(path, name string, global *Scope) (*Group, error) {
 	root, err := decodeDocument(path)
 	if err != nil {
 		return nil, at(path, fmt.Errorf("group '%s': %w", name, err))
@@ -73,13 +73,14 @@ func parseGroup(path, name string) (*Group, error) {
 	}
 
 	for i, raw := range rawDirectives {
-		var parsed directive.Directive
+		env := &Env{group: group.Defaults, global: global}
 
-		if err := raw.Decode(&parsed); err != nil {
-			return nil, at(path, fmt.Errorf("group '%s': directive #%d: %w", name, i, yamlError(err)))
+		parsed, err := directive.Parse(raw, env)
+		if err != nil {
+			return nil, at(path, fmt.Errorf("group '%s': directive #%d: %w", name, i, err))
 		}
 
-		group.Directives = append(group.Directives, &parsed)
+		group.Directives = append(group.Directives, parsed)
 	}
 
 	return group, nil

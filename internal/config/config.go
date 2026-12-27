@@ -28,8 +28,8 @@ func Load(warnw io.Writer) (*Config, error) {
 
 // LoadFrom loads a config directory: required keepakonf.yaml, then one
 // group per top-level *.yaml, ordered by `depends`. Warnings (unknown
-// keys, newer version stamp…) go to warnw — pass cmd.ErrOrStderr() from
-// commands, io.Discard from tests.
+// keys, newer version stamp, unconsumed defaults…) go to warnw — pass
+// cmd.ErrOrStderr() from commands, io.Discard from tests.
 func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
@@ -39,11 +39,12 @@ func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 		)
 	}
 
-	if _, err := loadToolConfig(dir, warnw); err != nil {
+	global, err := loadToolConfig(dir, warnw)
+	if err != nil {
 		return nil, err
 	}
 
-	groups, err := scan(dir)
+	groups, err := scan(dir, global)
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +53,12 @@ func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	for _, group := range groups {
+		warnUnconsumed(warnw, group.Defaults)
+	}
+
+	warnUnconsumed(warnw, global)
 
 	byName := make(map[string]*Group, len(groups))
 	for _, group := range groups {
@@ -64,4 +71,11 @@ func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// warnUnconsumed warns about defaults no directive pulled from scope.
+func warnUnconsumed(warnw io.Writer, scope *Scope) {
+	for _, name := range scope.unconsumed() {
+		warnf(warnw, "%s: default '%s' was never consumed", scope.site, name)
+	}
 }
