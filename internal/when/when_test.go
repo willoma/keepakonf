@@ -28,7 +28,7 @@ func parse(text string) (*when.Cond, error) {
 }
 
 // match reports whether text matches ctx, failing on parse error.
-func match(text string, ctx *contextvars.Context) bool {
+func match(ctx *contextvars.Context, text string) bool {
 	GinkgoHelper()
 
 	cond, err := parse(text)
@@ -81,7 +81,7 @@ var _ = Describe("Matching a when condition", func() {
 		func(text string, expected bool) {
 			ctx := machineCtx()
 
-			Expect(match(text, &ctx)).To(Equal(expected))
+			Expect(match(&ctx, text)).To(Equal(expected))
 		},
 		Entry("ANDs the keys of a map", "{hostname: desk, distrib: linuxmint}", true),
 		Entry("fails when one key of a map misses", "{hostname: desk, distrib: arch}", false),
@@ -107,9 +107,9 @@ var _ = Describe("Matching a when condition", func() {
 		It("never matches, even against the empty string", func() {
 			ctx := contextvars.Context{Hostname: "desk"}
 
-			Expect(match("{distrib: arch}", &ctx)).To(BeFalse())
-			Expect(match("{distrib: \"\"}", &ctx)).To(BeFalse())
-			Expect(match("{family: arch}", &ctx)).To(BeFalse())
+			Expect(match(&ctx, "{distrib: arch}")).To(BeFalse())
+			Expect(match(&ctx, "{distrib: \"\"}")).To(BeFalse())
+			Expect(match(&ctx, "{family: arch}")).To(BeFalse())
 		})
 	})
 })

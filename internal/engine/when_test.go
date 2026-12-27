@@ -63,7 +63,7 @@ var _ = Describe("Checking conditional directives", func() {
 			Directives: []*directive.Directive{{Type: "stub", Kind: probe}},
 		}}
 
-		outcomes := engine.Check(groups, directive.Env{}, &ctx)
+		outcomes := engine.Check(&ctx, groups, directive.Env{})
 
 		Expect(outcomes[0].Outcomes).To(ConsistOf(And(
 			HaveField("Label", Equal("a")),
@@ -84,7 +84,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(groups, directive.Env{}, &ctx)
+		outcomes := engine.Check(&ctx, groups, directive.Env{})
 
 		Expect(outcomes[0].Outcomes[0]).To(And(
 			HaveField("Label", Equal("s")),
@@ -105,7 +105,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(groups, directive.Env{}, &ctx)
+		outcomes := engine.Check(&ctx, groups, directive.Env{})
 
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Skipped{}))
 		Expect(probe.checks).To(BeZero())
@@ -120,7 +120,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(groups, directive.Env{}, &ctx)
+		outcomes := engine.Check(&ctx, groups, directive.Env{})
 		engine.Apply(groups, directive.Env{}, outcomes)
 
 		Expect(probe.applies).To(BeZero())

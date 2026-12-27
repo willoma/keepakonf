@@ -93,7 +93,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 	env := directive.Env{Home: home}
 	ctx := contextvars.Gather(cfg.Dir)
-	outcomes := engine.Check(groups, env, &ctx)
+	outcomes := engine.Check(&ctx, groups, env)
 
 	if engine.AllConform(outcomes) {
 		reportConformance(cmd, outcomes, verbosity)

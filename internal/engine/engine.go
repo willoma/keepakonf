@@ -51,13 +51,13 @@ const (
 // Check checks every directive in every group — errors never abort the
 // survey. `when`-conditioned groups and directives are skipped without
 // being checked: the group's `when` and each directive's `when` conjoin.
-func Check(groups []*config.Group, env directive.Env, ctx *contextvars.Context) []GroupOutcome {
+func Check(ctx *contextvars.Context, groups []*config.Group, env directive.Env) []GroupOutcome {
 	outcomes := make([]GroupOutcome, 0, len(groups))
 
 	for _, group := range groups {
 		outcomes = append(outcomes, GroupOutcome{
 			Name:     group.Name,
-			Outcomes: checkGroup(group, env, ctx),
+			Outcomes: checkGroup(ctx, group, env),
 		})
 	}
 
@@ -65,12 +65,12 @@ func Check(groups []*config.Group, env directive.Env, ctx *contextvars.Context) 
 }
 
 // checkGroup checks one group's directives in declared order.
-func checkGroup(group *config.Group, env directive.Env, ctx *contextvars.Context) []DirectiveOutcome {
+func checkGroup(ctx *contextvars.Context, group *config.Group, env directive.Env) []DirectiveOutcome {
 	groupActive := group.When.Matches(ctx)
 	outcomes := make([]DirectiveOutcome, 0, len(group.Directives))
 
 	for _, item := range group.Directives {
-		outcomes = append(outcomes, checkDirective(item, groupActive, env, ctx))
+		outcomes = append(outcomes, checkDirective(ctx, item, groupActive, env))
 	}
 
 	return outcomes
@@ -79,10 +79,10 @@ func checkGroup(group *config.Group, env directive.Env, ctx *contextvars.Context
 // checkDirective checks one directive unless its own or its group's
 // `when` condition excludes it — a skipped directive is never checked.
 func checkDirective(
+	ctx *contextvars.Context,
 	item *directive.Directive,
 	groupActive bool,
 	env directive.Env,
-	ctx *contextvars.Context,
 ) DirectiveOutcome {
 	outcome := DirectiveOutcome{Label: item.Describe(env)}
 
