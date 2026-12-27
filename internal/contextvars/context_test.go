@@ -29,7 +29,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reads the keys, stripping the quotes", func() {
 			osRelease := write("os-release", "NAME=\"Arch Linux\"\nID=arch\nVERSION_ID=2025.11\nVERSION_CODENAME=\"rolling\"\n")
 
-			ctx := contextvars.GatherFrom("missing", "", osRelease)
+			ctx := contextvars.GatherFrom("", "missing", osRelease)
 
 			Expect(&ctx).To(And(
 				HaveField("Distrib", Equal("arch")),
@@ -44,7 +44,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 			first := write("os-release", "NAME=Foo\n")
 			second := write("os-release2", "ID=debian\n")
 
-			ctx := contextvars.GatherFrom("missing", "", first, second)
+			ctx := contextvars.GatherFrom("", "missing", first, second)
 
 			Expect(ctx.Distrib).To(Equal("debian"))
 		})
@@ -54,7 +54,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("moves on to the next", func() {
 			second := write("os-release2", "ID=debian\n")
 
-			ctx := contextvars.GatherFrom("missing", "", filepath.Join(dir, "absent"), second)
+			ctx := contextvars.GatherFrom("", "missing", filepath.Join(dir, "absent"), second)
 
 			Expect(ctx.Distrib).To(Equal("debian"))
 		})
@@ -64,7 +64,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("falls back to ID for family", func() {
 			osRelease := write("os-release", "ID=arch\n")
 
-			ctx := contextvars.GatherFrom("missing", "", osRelease)
+			ctx := contextvars.GatherFrom("", "missing", osRelease)
 
 			Expect(ctx.Family).To(Equal("arch"))
 		})
@@ -74,7 +74,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reports the list verbatim for family", func() {
 			osRelease := write("os-release", "ID=ubuntu\nID_LIKE=\"debian rhel\"\n")
 
-			ctx := contextvars.GatherFrom("missing", "", osRelease)
+			ctx := contextvars.GatherFrom("", "missing", osRelease)
 
 			Expect(ctx.Family).To(Equal("debian rhel"))
 		})
@@ -84,7 +84,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reads the hostname trimmed", func() {
 			host := write("hostname", "desk\n")
 
-			ctx := contextvars.GatherFrom(host, "", "missing")
+			ctx := contextvars.GatherFrom("", host, "missing")
 
 			Expect(ctx.Hostname).To(Equal("desk"))
 		})
@@ -92,7 +92,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 	Context("when gathering the platform", func() {
 		It("reports the runtime's os and arch", func() {
-			ctx := contextvars.GatherFrom("missing", "", "also-missing")
+			ctx := contextvars.GatherFrom("", "missing", "also-missing")
 
 			Expect(&ctx).To(And(
 				HaveField("Arch", Equal(runtime.GOARCH)),
@@ -103,7 +103,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 	Context("when a var cannot be determined", func() {
 		It("degrades to the empty string", func() {
-			ctx := contextvars.GatherFrom("missing", "", "also-missing")
+			ctx := contextvars.GatherFrom("", "missing", "also-missing")
 
 			for _, name := range []string{"hostname", "distrib", "family", "version", "codename"} {
 				value, ok := ctx.Var(name)
@@ -115,7 +115,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 	Context("when a confdir is passed", func() {
 		It("reports it as confdir", func() {
-			ctx := contextvars.GatherFrom("missing", "/home/u/.config/keepakonf", "also-missing")
+			ctx := contextvars.GatherFrom("/home/u/.config/keepakonf", "missing", "also-missing")
 
 			Expect(ctx.Confdir).To(Equal("/home/u/.config/keepakonf"))
 		})

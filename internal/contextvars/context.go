@@ -77,12 +77,12 @@ func (c *Context) Var(name string) (string, bool) {
 // Gather collects the context vars for this machine from the standard
 // system files, with confdir as the config directory's path.
 func Gather(confdir string) Context {
-	return GatherFrom(procHostname, confdir, etcOSRelease, libOSRelease)
+	return GatherFrom(confdir, procHostname, etcOSRelease, libOSRelease)
 }
 
 // GatherFrom gathers against explicit file paths — Gather with the
 // standard locations; exported for tests.
-func GatherFrom(hostnamePath, confdir string, osReleasePaths ...string) Context {
+func GatherFrom(confdir, hostnamePath string, osReleasePaths ...string) Context {
 	distrib := osReleaseValue(osReleasePaths, "ID")
 
 	return Context{
