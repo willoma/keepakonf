@@ -3,6 +3,7 @@ module github.com/willoma/keepakonf
 go 1.27.5
 
 require (
+	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/onsi/ginkgo/v2 v2.40.2
 	github.com/onsi/gomega v1.47.4
 	github.com/spf13/cobra v1.10.2

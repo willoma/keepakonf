@@ -66,16 +66,11 @@ group, and offers to apply it on a TTY.`,
 // every directive, report drift, and apply when asked or confirmed on a
 // TTY. Exit 0 only when everything conforms on re-check.
 func runCheckApply(cmd *cobra.Command, _ []string) error {
-	if err := unimplementedRunFlags(cmd); err != nil {
-		return err
-	}
-
-	//nolint:errcheck // registered flag is always a bool
 	apply, _ := cmd.Flags().GetBool("apply")
-	//nolint:errcheck // registered flag is always a bool
 	noApply, _ := cmd.Flags().GetBool("no-apply")
-	//nolint:errcheck // registered flag is always a []string
 	patterns, _ := cmd.Flags().GetStringArray("group")
+
+	verbosity := runVerbosity(cmd)
 
 	cfg, err := config.Load(cmd.ErrOrStderr())
 	if err != nil {
@@ -99,12 +94,12 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	outcomes := engine.Check(groups, env)
 
 	if engine.AllConform(outcomes) {
-		cmd.Println("everything conforms")
+		reportConformance(cmd, outcomes, verbosity)
 
 		return nil
 	}
 
-	engine.PrintReport(cmd.OutOrStdout(), outcomes)
+	engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
 
 	doApply := apply
 	if !doApply && !noApply && stdinIsTerminal(cmd.InOrStdin()) {
@@ -116,13 +111,43 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	engine.Apply(groups, env, outcomes)
-	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes)
+	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes, verbosity)
 
 	if engine.AllConform(outcomes) {
 		return nil
 	}
 
 	return errDrifted
+}
+
+// runVerbosity maps the -v/-q flags to the report verbosity.
+func runVerbosity(cmd *cobra.Command) engine.Verbosity {
+	verbose, _ := cmd.Flags().GetBool("verbose")
+	quiet, _ := cmd.Flags().GetBool("quiet")
+
+	switch {
+	case verbose:
+		return engine.Verbose
+	case quiet:
+		return engine.Quiet
+	default:
+		return engine.Normal
+	}
+}
+
+// reportConformance prints an all-conform run: the verbose report lists
+// conforming directives, Normal prints the one-line summary and Quiet
+// prints nothing.
+func reportConformance(cmd *cobra.Command, outcomes []engine.GroupOutcome, verbosity engine.Verbosity) {
+	if verbosity == engine.Verbose {
+		engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
+
+		return
+	}
+
+	if verbosity != engine.Quiet {
+		cmd.Println("everything conforms")
+	}
 }
 
 // stdinIsTerminal reports whether the command's input is an interactive
@@ -153,16 +178,4 @@ func promptApply(cmd *cobra.Command) bool {
 	answer := strings.ToLower(strings.TrimSpace(line))
 
 	return answer == "y" || answer == "yes"
-}
-
-// unimplementedRunFlags rejects the run modifiers whose engines land in
-// later tickets — verbosity (#78) — instead of silently ignoring them.
-func unimplementedRunFlags(cmd *cobra.Command) error {
-	for _, name := range []string{"verbose", "quiet"} {
-		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("--%s: %w", name, errNotImplemented)
-		}
-	}
-
-	return nil
 }

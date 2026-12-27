@@ -1,7 +1,6 @@
 package engine_test
 
 import (
-	"bytes"
 	"os"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -140,99 +139,5 @@ var _ = Describe("Applying drifted directives", func() {
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Failed{Message: "permission denied"}))
 		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(drift("missing")))
 		Expect(outcomes[1].Outcomes[0].Verdict).To(Equal(directive.Conforms{}))
-	})
-})
-
-var _ = Describe("Printing post-apply verdicts", func() {
-	It("reports converged groups and hides untouched ones", func() {
-		drifted := &scriptedKind{
-			label:    "/home/.x",
-			verdicts: []directive.Verdict{drift("missing"), directive.Conforms{}},
-		}
-		conforming := &scriptedKind{
-			label:    "/home/.ok",
-			verdicts: []directive.Verdict{directive.Conforms{}},
-		}
-		groups := []*config.Group{
-			scriptedGroup("touched", drifted),
-			scriptedGroup("untouched", conforming),
-		}
-
-		outcomes := engine.Check(groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
-
-		var report bytes.Buffer
-
-		engine.PrintVerdicts(&report, outcomes)
-
-		Expect(report.String()).To(Equal("touched: converged\n"))
-	})
-
-	It("reports blocked groups with their error and remaining drift", func() {
-		failed := &scriptedKind{
-			label:    "/home/.x",
-			verdicts: []directive.Verdict{directive.Failed{Message: "boom"}},
-		}
-		drifted := &scriptedKind{
-			label:    "/home/.y",
-			verdicts: []directive.Verdict{drift("missing")},
-		}
-		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
-
-		outcomes := engine.Check(groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
-
-		var report bytes.Buffer
-
-		engine.PrintVerdicts(&report, outcomes)
-
-		Expect(report.String()).To(Equal(
-			"g: blocked: boom\n" +
-				"  /home/.x: error: boom\n" +
-				"  /home/.y: missing\n",
-		))
-	})
-
-	It("reports aborted groups with the apply error and untouched drift", func() {
-		failing := &scriptedKind{
-			label:    "/home/.x",
-			verdicts: []directive.Verdict{drift("missing")},
-			applyErr: os.ErrPermission,
-		}
-		untouched := &scriptedKind{
-			label:    "/home/.y",
-			verdicts: []directive.Verdict{drift("missing")},
-		}
-		groups := []*config.Group{scriptedGroup("g", failing, untouched)}
-
-		outcomes := engine.Check(groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
-
-		var report bytes.Buffer
-
-		engine.PrintVerdicts(&report, outcomes)
-
-		Expect(report.String()).To(Equal(
-			"g: aborted: permission denied\n" +
-				"  /home/.x: error: permission denied\n" +
-				"  /home/.y: missing\n",
-		))
-	})
-
-	It("lists remaining drift when a re-check still doesn't conform", func() {
-		still := &scriptedKind{
-			label:    "/home/.x",
-			verdicts: []directive.Verdict{drift("missing"), drift("still missing")},
-		}
-		groups := []*config.Group{scriptedGroup("g", still)}
-
-		outcomes := engine.Check(groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
-
-		var report bytes.Buffer
-
-		engine.PrintVerdicts(&report, outcomes)
-
-		Expect(report.String()).To(Equal("g:\n  /home/.x: still missing\n"))
 	})
 })

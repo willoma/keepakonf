@@ -5,14 +5,18 @@ Specs use **Ginkgo** containers and **Gomega** matchers; run via `make test`.
 ## Spec names must form sentences
 
 Ginkgo space-joins the container chain and leaf text into the spec's full
-name; failure output marks the leaf `[It]` — reading as the word "it".
-Write node texts so the rendered name parses as an English sentence:
+name; failure output inserts the leaf marker `[It]` before the leaf text —
+reading as the word "it". Write node texts so the rendered line reads as an
+English sentence:
 
-| Node | Role | Shape |
-|---|---|---|
-| `Describe` | the domain under test | a clause: gerund (`"Loading the configuration"`) or preposition (`"In the CLI surface"`) — **never a bare identifier** (`"LoadFrom"`, `"Dir"`) |
-| `Context` / `DescribeTable` | the circumstance | a `when`/`for` clause (`"when keepakonf.yaml is malformed"`, `"for the remote key"`) |
-| `It` / `Entry` | the predicate | a bare verb phrase (`"rejects a scalar"`, `"returns ErrNoConfigDir"`) — **never starts with `when`/`for`, never echoes the args** |
+- **`Describe`** (the domain under test) — a clause: gerund
+  (`"Loading the configuration"`) or preposition (`"In the CLI surface"`);
+  **never a bare identifier** (`"LoadFrom"`, `"Dir"`).
+- **`Context` / `DescribeTable`** (the circumstance) — a `when`/`for` clause
+  (`"when keepakonf.yaml is malformed"`, `"for the remote key"`).
+- **`It` / `Entry`** (the predicate) — a bare verb phrase (`"rejects a
+  scalar"`, `"returns ErrNoConfigDir"`); **never starts with `when`/`for`,
+  never echoes the args**.
 
 ```go
 var _ = Describe("Loading a config directory", func() {
@@ -28,7 +32,14 @@ var _ = Describe("Loading a config directory", func() {
 })
 ```
 
-Renders (and reads) as:
+Renders (failure output, space-joined with `[It]`) as:
+
+```
+Loading a config directory when keepakonf.yaml is missing [It] fails, naming the missing file
+Loading a config directory when a reserved name is given as a default [It] rejects 'type'
+```
+
+Reads (with implied commas, `[It]` as "it") as:
 
 ```
 Loading a config directory, when keepakonf.yaml is missing, it fails, naming the missing file

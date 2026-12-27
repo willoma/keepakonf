@@ -117,7 +117,7 @@ var _ = Describe("Printing the report", func() {
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, outcomes)
+		engine.PrintReport(&report, outcomes, engine.Normal)
 
 		Expect(report.String()).To(Equal(
 			"a:\n" +
@@ -142,8 +142,47 @@ var _ = Describe("Printing the report", func() {
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, outcomes)
+		engine.PrintReport(&report, outcomes, engine.Normal)
 
 		Expect(report.String()).To(Equal("shown:\n  /home/.x: missing\n"))
+	})
+
+	It("lists conforming and skipped directives at verbose verbosity", func() {
+		outcomes := []engine.GroupOutcome{
+			{Name: "a", Outcomes: []engine.DirectiveOutcome{
+				{Label: "/home/.ok", Verdict: directive.Conforms{}},
+				{Label: "/home/.s", Verdict: directive.Skipped{}},
+				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
+			}},
+		}
+
+		var report bytes.Buffer
+
+		engine.PrintReport(&report, outcomes, engine.Verbose)
+
+		Expect(report.String()).To(Equal(
+			"a:\n" +
+				"  /home/.ok: conforms\n" +
+				"  /home/.s: skipped\n" +
+				"  /home/.x: missing\n",
+		))
+	})
+
+	It("prints only failed directives at quiet verbosity", func() {
+		outcomes := []engine.GroupOutcome{
+			{Name: "a", Outcomes: []engine.DirectiveOutcome{
+				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
+				{Label: "/home/.y", Verdict: directive.Failed{Message: "boom"}},
+			}},
+			{Name: "b", Outcomes: []engine.DirectiveOutcome{
+				{Label: "/home/.z", Verdict: directive.Drifted{Summary: "content differs"}},
+			}},
+		}
+
+		var report bytes.Buffer
+
+		engine.PrintReport(&report, outcomes, engine.Quiet)
+
+		Expect(report.String()).To(Equal("a:\n  /home/.y: error: boom\n"))
 	})
 })

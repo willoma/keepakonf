@@ -109,17 +109,4 @@ var _ = Describe("Running the check engine", func() {
 			Expect(filepath.Join(envValue(session, "HOME"), ".x")).NotTo(BeAnExistingFile())
 		})
 	})
-
-	DescribeTable("when a run modifier from a later ticket is passed",
-		func(args ...string) {
-			Expect(
-				runKeepakonfWithExitCode(2, withConfig("keepakonf.yaml", ""), args...),
-			).To(HaveField("Err.Contents()", And(
-				ContainSubstring("not implemented"),
-				ContainSubstring(args[0]),
-			)))
-		},
-		Entry("rejects --verbose", "--verbose"),
-		Entry("rejects --quiet", "--quiet"),
-	)
 })

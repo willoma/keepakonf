@@ -11,6 +11,9 @@ import (
 )
 
 type (
+	// Verbosity selects how much of the outcome report is printed.
+	Verbosity int
+
 	// DirectiveOutcome is one directive's checked outcome — position-aligned
 	// with its group's directives.
 	DirectiveOutcome struct {
@@ -34,7 +37,15 @@ type (
 	}
 )
 
-var _ io.WriterTo = GroupOutcome{}
+const (
+	// Normal hides conforming and skipped directives.
+	Normal Verbosity = iota
+	// Quiet prints failed directives and halted groups only.
+	Quiet
+	// Verbose lists every directive, including conforming and skipped
+	// ones, plus content diffs for drift.
+	Verbose
+)
 
 // Check checks every directive in every group — errors never abort the
 // survey.
@@ -78,48 +89,72 @@ func AllConform(outcomes []GroupOutcome) bool {
 	return true
 }
 
-// PrintReport prints the drift report: non-conforming directives grouped
-// by group in run order; conforming directives — and conforming groups —
-// are hidden.
-func PrintReport(w io.Writer, outcomes []GroupOutcome) {
+// PrintReport prints the drift report: directives grouped by group in
+// run order and filtered by verbosity — Normal hides conforming and
+// skipped directives and conforming groups, Verbose lists everything
+// plus content diffs, Quiet prints errors only.
+func PrintReport(w io.Writer, outcomes []GroupOutcome, verbosity Verbosity) {
 	for _, group := range outcomes {
-		//nolint:errcheck // best-effort report output — nothing left to do if it fails
-		_, _ = group.WriteTo(w)
+		group.writeReport(w, verbosity)
 	}
 }
 
-// WriteTo writes the group's non-conforming directives under its name,
-// when it has any — an io.WriterTo for PrintReport.
-func (group GroupOutcome) WriteTo(w io.Writer) (int64, error) {
-	var written int64
-
+// writeReport prints a group's shown outcomes under its header.
+func (group GroupOutcome) writeReport(w io.Writer, verbosity Verbosity) {
 	header := false
 
 	for _, outcome := range group.Outcomes {
-		if outcome.Verdict.Conforming() {
+		if !show(outcome.Verdict, verbosity) {
 			continue
 		}
 
 		if !header {
-			n, err := fmt.Fprintln(w, group.Name+":")
-			written += int64(n)
-
-			if err != nil {
-				return written, fmt.Errorf("writing group report: %w", err)
-			}
-
+			//nolint:errcheck // best-effort report output — nothing left to do if it fails
+			_, _ = fmt.Fprintln(w, group.Name+":")
 			header = true
 		}
 
-		n, err := fmt.Fprintln(w, "  "+outcomeLine(outcome))
-		written += int64(n)
+		//nolint:errcheck // best-effort report output — nothing left to do if it fails
+		_, _ = fmt.Fprintln(w, "  "+outcomeLine(outcome))
 
-		if err != nil {
-			return written, fmt.Errorf("writing outcome report: %w", err)
+		if verbosity == Verbose {
+			printDetail(w, outcome)
 		}
 	}
+}
 
-	return written, nil
+// show reports whether a verdict appears in the report at verbosity.
+func show(verdict directive.Verdict, verbosity Verbosity) bool {
+	if verbosity == Quiet {
+		_, failed := verdict.(directive.Failed)
+
+		return failed
+	}
+
+	if verbosity == Verbose {
+		return true
+	}
+
+	return !verdict.Conforming()
+}
+
+// printDetail prints the unified diff for drift that carries expected
+// content — the verbose report's detail lines.
+func printDetail(w io.Writer, outcome DirectiveOutcome) {
+	drift, ok := outcome.Verdict.(directive.Drifted)
+	if !ok || drift.Expected == nil {
+		return
+	}
+
+	live := ""
+	if drift.Live != nil {
+		live = *drift.Live
+	}
+
+	for _, line := range unifiedDiff(live, *drift.Expected) {
+		//nolint:errcheck // best-effort report output — nothing left to do if it fails
+		_, _ = fmt.Fprintln(w, "    "+line)
+	}
 }
 
 // outcomeLine renders one directive outcome's report line.
