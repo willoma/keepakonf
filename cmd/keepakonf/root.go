@@ -66,11 +66,8 @@ group, and offers to apply it on a TTY.`,
 // every directive, report drift, and apply when asked or confirmed on a
 // TTY. Exit 0 only when everything conforms on re-check.
 func runCheckApply(cmd *cobra.Command, _ []string) error {
-	//nolint:errcheck // registered flag is always a bool
 	apply, _ := cmd.Flags().GetBool("apply")
-	//nolint:errcheck // registered flag is always a bool
 	noApply, _ := cmd.Flags().GetBool("no-apply")
-	//nolint:errcheck // registered flag is always a []string
 	patterns, _ := cmd.Flags().GetStringArray("group")
 
 	verbosity := runVerbosity(cmd)
@@ -125,9 +122,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 // runVerbosity maps the -v/-q flags to the report verbosity.
 func runVerbosity(cmd *cobra.Command) engine.Verbosity {
-	//nolint:errcheck // registered flag is always a bool
 	verbose, _ := cmd.Flags().GetBool("verbose")
-	//nolint:errcheck // registered flag is always a bool
 	quiet, _ := cmd.Flags().GetBool("quiet")
 
 	switch {

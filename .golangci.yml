@@ -40,6 +40,9 @@ linters:
       check-type-assertions: true
       exclude-functions:
         - (*os.File).Close
+        # pflag getters only fail on programmer error (unregistered flag)
+        - (*github.com/spf13/pflag.FlagSet).GetBool
+        - (*github.com/spf13/pflag.FlagSet).GetStringArray
       verbose: true
     funlen:
       lines: 100
