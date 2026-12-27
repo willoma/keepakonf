@@ -4,7 +4,7 @@ PKG?=./...
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X github.com/willoma/keepakonf/internal/version.Version=$(VERSION)"
 
-.PHONY: build test check lint lint-fix fmt clean help
+.PHONY: build test check lint lint-fix clean help
 
 # Delete targets on error to avoid stale files.
 .DELETE_ON_ERROR:
@@ -30,8 +30,8 @@ test:
 		-r -p --randomize-all --randomize-suites --trace \
 		--fail-on-pending --fail-on-empty --keep-going --race $(PKG)
 
-## check: Format, lint and test
-check: fmt lint test
+## check: Lint and test
+check: lint test
 
 ## lint: Run golangci-lint and check for TODO/FIXME/BUG in non-Go files
 lint:
@@ -43,17 +43,11 @@ lint:
 		':!*.go' ':!rust/' ':!Makefile' ':!.golangci.yml' || true); \
 	if [ -n "$$matches" ]; then echo "$$matches"; exit 1; else echo "No TODO/FIXME/BUG found"; fi
 
-## lint-fix: Run golangci-lint with auto-fix
+## lint-fix: Run golangci-lint with auto-fix (linters and formatters)
 lint-fix:
 	@command -v golangci-lint > /dev/null || \
 		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
 	golangci-lint run --fix ./...
-
-## fmt: Format all Go code per .golangci.yml (gofumpt + gci)
-fmt:
-	@command -v golangci-lint > /dev/null || \
-		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
-	golangci-lint fmt
 
 ## clean: Remove build artifacts
 clean:

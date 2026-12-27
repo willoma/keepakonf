@@ -9,7 +9,7 @@ checks locally with:
 make check
 ```
 
-`make check` runs `make fmt`, `make lint` and `make test`. The Rust tree
+`make check` runs `make lint` and `make test`. The Rust tree
 in `rust/` is frozen during the port; cargo checks still apply to it.
 
 ## Agent skills

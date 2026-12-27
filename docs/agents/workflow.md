@@ -39,7 +39,7 @@ is fine; if in doubt, ask.
   convention for commits and PR bodies.
 - End every reply with the toggle state in italics: *Toggles: commit on,
   push on*.
-- Before claiming green: `make check` (format, lint, test).
+- Before claiming green: `make check` (lint, test).
 
 ## Agent scripts
 
