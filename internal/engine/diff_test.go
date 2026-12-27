@@ -51,6 +51,16 @@ var _ = Describe("Diffing drifted content in verbose reports", func() {
 		))
 	})
 
+	It("omits the line count in a single-line hunk header", func() {
+		report := verboseReport(new("theme=light\n"), "theme=dark\n")
+
+		Expect(report).To(And(
+			ContainSubstring("    @@ -1 +1 @@\n"),
+			ContainSubstring("    -theme=light\n"),
+			ContainSubstring("    +theme=dark\n"),
+		))
+	})
+
 	It("shows an inserted and a deleted line in one hunk", func() {
 		report := verboseReport(new("a\nb\nc\n"), "a\nx\ny\nc\n")
 
