@@ -113,9 +113,3 @@ var _ = Describe("Matching a when condition", func() {
 		})
 	})
 })
-
-var _ = Describe("Listing the context vars", func() {
-	It("matches the names contextvars reports", func() {
-		Expect(when.Names()).To(Equal(contextvars.Names()))
-	})
-})

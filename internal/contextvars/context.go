@@ -8,9 +8,6 @@ import (
 	"os"
 	"runtime"
 	"strings"
-
-	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/when"
 )
 
 // Context holds the injected context variables — the set `when`
@@ -46,7 +43,9 @@ const (
 // Names lists the context vars in display order — also the set `when`
 // may test (rejects anything else).
 func Names() []string {
-	return when.Names()
+	return []string{
+		"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+	}
 }
 
 // Var returns a context var by name — the set `when` conditions may
@@ -76,14 +75,14 @@ func (c *Context) Var(name string) (string, bool) {
 }
 
 // Gather collects the context vars for this machine from the standard
-// system files.
-func Gather() Context {
-	return GatherFrom(procHostname, etcOSRelease, libOSRelease)
+// system files, with confdir as the config directory's path.
+func Gather(confdir string) Context {
+	return GatherFrom(procHostname, confdir, etcOSRelease, libOSRelease)
 }
 
 // GatherFrom gathers against explicit file paths — Gather with the
 // standard locations; exported for tests.
-func GatherFrom(hostnamePath string, osReleasePaths ...string) Context {
+func GatherFrom(hostnamePath, confdir string, osReleasePaths ...string) Context {
 	distrib := osReleaseValue(osReleasePaths, "ID")
 
 	return Context{
@@ -94,7 +93,7 @@ func GatherFrom(hostnamePath string, osReleasePaths ...string) Context {
 		Family:   family(osReleasePaths, distrib),
 		Version:  osReleaseValue(osReleasePaths, "VERSION_ID"),
 		Codename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
-		Confdir:  confdir(),
+		Confdir:  confdir,
 	}
 }
 
@@ -124,15 +123,6 @@ func hostname(path string) string {
 	}
 
 	return strings.TrimSpace(string(h))
-}
-
-func confdir() string {
-	dir, err := config.Dir()
-	if err != nil {
-		return ""
-	}
-
-	return dir
 }
 
 // osReleaseValue reads a key from the first os-release file holding it.

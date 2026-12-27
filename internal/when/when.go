@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/willoma/keepakonf/internal/contextvars"
 )
 
 type (
@@ -27,12 +29,6 @@ type (
 		name     string
 		accepted []string
 	}
-
-	// Vars resolves a context var to its live value — *contextvars.Context
-	// satisfies it.
-	Vars interface {
-		Var(name string) (string, bool)
-	}
 )
 
 // Static condition-parse errors.
@@ -44,14 +40,6 @@ var (
 	errWhenValueShape  = errors.New("must be a string or a list of strings")
 	errWhenValueString = errors.New("must be strings")
 )
-
-// Names lists the context vars a `when` condition may test, in display
-// order — the same set contextvars reports.
-func Names() []string {
-	return []string{
-		"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
-	}
-}
 
 // Parse parses a `when` value node — a map, or a list of maps. Callers
 // skip absent `when` nodes (Kind 0) before parsing. Errors are plain
@@ -119,7 +107,7 @@ func parseClause(key, value *yaml.Node) (clause, error) {
 		return clause{}, errWhenKey
 	}
 
-	if !slices.Contains(Names(), key.Value) {
+	if !slices.Contains(contextvars.Names(), key.Value) {
 		return clause{}, fmt.Errorf("%w '%s' in 'when'", errWhenUnknownVar, key.Value)
 	}
 
@@ -156,13 +144,13 @@ func parseValues(name string, value *yaml.Node) ([]string, error) {
 
 // Matches reports whether the condition holds on this machine — a nil
 // condition (no `when`) always holds.
-func (cond *Cond) Matches(vars Vars) bool {
+func (cond *Cond) Matches(ctx *contextvars.Context) bool {
 	if cond == nil {
 		return true
 	}
 
 	for _, alt := range cond.alternatives {
-		if alt.matches(vars) {
+		if alt.matches(ctx) {
 			return true
 		}
 	}
@@ -171,9 +159,9 @@ func (cond *Cond) Matches(vars Vars) bool {
 }
 
 // matches reports whether every clause of the alternative holds.
-func (alt alternative) matches(vars Vars) bool {
+func (alt alternative) matches(ctx *contextvars.Context) bool {
 	for _, part := range alt {
-		if !part.matches(vars) {
+		if !part.matches(ctx) {
 			return false
 		}
 	}
@@ -184,8 +172,8 @@ func (alt alternative) matches(vars Vars) bool {
 // matches reports whether the clause's var matches any accepted value.
 // An undetermined var (empty live value) never matches; the family var
 // is a set of space-separated tokens, any of which may match.
-func (part clause) matches(vars Vars) bool {
-	live, ok := vars.Var(part.name)
+func (part clause) matches(ctx *contextvars.Context) bool {
+	live, ok := ctx.Var(part.name)
 	if !ok || live == "" {
 		return false
 	}
