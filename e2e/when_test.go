@@ -62,85 +62,102 @@ var _ = Describe("Loading when conditions", func() {
 })
 
 var _ = Describe("Checking conditional directives", func() {
-	It("silently ignores a non-matching directive and never applies it", func() {
-		root := GinkgoT().TempDir()
-		writeConfig(root,
+	It("silently ignores a non-matching directive", func() {
+		Expect(
+			runKeepakonfWithExitCode(0, withConfig(
+				"keepakonf.yaml", "",
+				"a.yaml", "- type: file\n  path: .x\n  content: hi\n  when: {confdir: /nonexistent/definitely}\n",
+			)),
+		).To(HaveField("Out.Contents()", BeEquivalentTo("everything conforms\n")))
+	})
+
+	It("never applies a non-matching directive", func() {
+		session := runKeepakonfWithExitCode(0, withConfig(
 			"keepakonf.yaml", "",
 			"a.yaml", "- type: file\n  path: .x\n  content: hi\n  when: {confdir: /nonexistent/definitely}\n",
-		)
+		), "-a")
 
-		session := runKeepakonfIn(root, 0)
-		Expect(session).To(HaveField("Out.Contents()", BeEquivalentTo("everything conforms\n")))
-
-		runKeepakonfIn(root, 0, "-a")
-		Expect(filepath.Join(root, ".x")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(envValue(session, "HOME"), ".x")).NotTo(BeAnExistingFile())
 	})
 
 	It("runs a matching directive", func() {
-		root := GinkgoT().TempDir()
-		dir := filepath.Join(root, "keepakonf")
-		writeConfig(root,
-			"keepakonf.yaml", "",
-			"a.yaml", fmt.Sprintf("- type: file\n  path: .x\n  content: hi\n  when: {confdir: %q}\n", dir),
-		)
+		session := runKeepakonfWithExitCode(0, func(root string) {
+			writeConfig(root,
+				"keepakonf.yaml", "",
+				"a.yaml", fmt.Sprintf(
+					"- type: file\n  path: .x\n  content: hi\n  when: {confdir: %q}\n",
+					filepath.Join(root, "keepakonf"),
+				),
+			)
+		}, "-a")
 
-		runKeepakonfIn(root, 0, "-a")
-		Expect(os.ReadFile(filepath.Join(root, ".x"))).To(Equal([]byte("hi")))
+		Expect(os.ReadFile(filepath.Join(envValue(session, "HOME"), ".x"))).To(Equal([]byte("hi")))
 	})
 
 	It("matches context values case-insensitively", func() {
-		root := GinkgoT().TempDir()
-		dir := filepath.Join(root, "keepakonf")
-		writeConfig(root,
-			"keepakonf.yaml", "",
-			"a.yaml", fmt.Sprintf("- type: file\n  path: .x\n  content: hi\n  when: {confdir: %q}\n", strings.ToUpper(dir)),
-		)
+		session := runKeepakonfWithExitCode(0, func(root string) {
+			writeConfig(root,
+				"keepakonf.yaml", "",
+				"a.yaml", fmt.Sprintf(
+					"- type: file\n  path: .x\n  content: hi\n  when: {confdir: %q}\n",
+					strings.ToUpper(filepath.Join(root, "keepakonf")),
+				),
+			)
+		}, "-a")
 
-		runKeepakonfIn(root, 0, "-a")
-		Expect(os.ReadFile(filepath.Join(root, ".x"))).To(Equal([]byte("hi")))
+		Expect(os.ReadFile(filepath.Join(envValue(session, "HOME"), ".x"))).To(Equal([]byte("hi")))
 	})
 
 	It("runs a directive when any alternative matches", func() {
-		root := GinkgoT().TempDir()
-		dir := filepath.Join(root, "keepakonf")
-		writeConfig(root,
-			"keepakonf.yaml", "",
-			"a.yaml", fmt.Sprintf("- type: file\n  path: .x\n  content: hi\n  when: [{confdir: /nope}, {confdir: %q}]\n", dir),
-		)
+		session := runKeepakonfWithExitCode(0, func(root string) {
+			writeConfig(root,
+				"keepakonf.yaml", "",
+				"a.yaml", fmt.Sprintf(
+					"- type: file\n  path: .x\n  content: hi\n  when: [{confdir: /nope}, {confdir: %q}]\n",
+					filepath.Join(root, "keepakonf"),
+				),
+			)
+		}, "-a")
 
-		runKeepakonfIn(root, 0, "-a")
-		Expect(os.ReadFile(filepath.Join(root, ".x"))).To(Equal([]byte("hi")))
+		Expect(os.ReadFile(filepath.Join(envValue(session, "HOME"), ".x"))).To(Equal([]byte("hi")))
 	})
 
 	It("skips a directive when its group condition fails", func() {
-		root := GinkgoT().TempDir()
-		dir := filepath.Join(root, "keepakonf")
-		writeConfig(root,
-			"keepakonf.yaml", "",
-			"a.yaml", fmt.Sprintf(
-				"when: {confdir: /nonexistent}\ndirectives:\n- type: file\n  path: .x\n  content: hi\n  when: {confdir: %q}\n",
-				dir,
-			),
-		)
+		session := runKeepakonfWithExitCode(0, func(root string) {
+			writeConfig(root,
+				"keepakonf.yaml", "",
+				"a.yaml", fmt.Sprintf(
+					"when: {confdir: /nonexistent}\ndirectives:\n- type: file\n  path: .x\n  content: hi\n  when: {confdir: %q}\n",
+					filepath.Join(root, "keepakonf"),
+				),
+			)
+		}, "-a")
 
-		runKeepakonfIn(root, 0, "-a")
-		Expect(filepath.Join(root, ".x")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(envValue(session, "HOME"), ".x")).NotTo(BeAnExistingFile())
 	})
 
-	It("lists skipped directives under -v only", func() {
-		root := GinkgoT().TempDir()
-		writeConfig(root,
+	Context("when a directive is skipped", func() {
+		config := withConfig(
 			"keepakonf.yaml", "",
 			"a.yaml", fileGroup(".y", "yo")+"\n- type: file\n  path: .s\n  content: x\n  when: {confdir: /nonexistent}\n",
 		)
 
-		session := runKeepakonfIn(root, 1)
-		Expect(session.Out.Contents()).NotTo(ContainSubstring("skipped"))
+		It("hides it at normal verbosity", func() {
+			Expect(
+				runKeepakonfWithExitCode(1, config),
+			).To(HaveField("Out.Contents()", And(
+				ContainSubstring(".y: missing"),
+				Not(ContainSubstring("skipped")),
+			)))
+		})
 
-		session = runKeepakonfIn(root, 1, "-v")
-		Expect(session).To(HaveField("Out.Contents()", And(
-			ContainSubstring(".s: skipped"),
-			ContainSubstring(".y: missing"),
-		)))
+		It("lists it under -v", func() {
+			Expect(
+				runKeepakonfWithExitCode(1, config, "-v"),
+			).To(HaveField("Out.Contents()", And(
+				ContainSubstring(".s: skipped"),
+				ContainSubstring(".y: missing"),
+			)))
+		})
 	})
 })
