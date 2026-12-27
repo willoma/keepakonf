@@ -3,7 +3,6 @@ package directive
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,15 +19,6 @@ type (
 		Target Target
 		// Content is the verbatim content to place.
 		Content []byte
-	}
-
-	// fileArgs is the `type: file` directive body as written.
-	fileArgs struct {
-		Envelope `yaml:",inline"`
-
-		Path    *string              `yaml:"path"`
-		Content *string              `yaml:"content"`
-		Unknown map[string]yaml.Node `yaml:",inline"`
 	}
 
 	// Target is where a `file` directive lands.
@@ -54,7 +44,9 @@ type (
 // Static file-directive errors.
 var (
 	errContentRequired = errors.New("'file' requires 'content'")
+	errContentScalar   = errors.New("'content' must be a scalar")
 	errPathRequired    = errors.New("'file' requires 'path'")
+	errPathString      = errors.New("'path' must be a string")
 )
 
 // Check checks existence plus byte-exact content at the managed path.
@@ -130,31 +122,64 @@ func (target SystemTarget) abs(string) string {
 	return target.Path
 }
 
-// buildFile validates the arguments of a `type: file` directive.
-func buildFile(raw *yaml.Node) (Kind, error) {
-	var args fileArgs
-
-	if err := raw.Decode(&args); err != nil {
-		//nolint:wrapcheck // config translates yaml decode errors
+// buildFile validates the arguments of a `type: file` directive,
+// resolving path and content through the default-argument cascade.
+func buildFile(raw *yaml.Node, resolver Resolver) (Kind, error) {
+	if err := checkFileArgs(raw); err != nil {
 		return nil, err
 	}
 
-	if keys := slices.Sorted(maps.Keys(args.Unknown)); len(keys) > 0 {
-		return nil, fmt.Errorf("file: %w '%s'", errUnrecognizedArgument, keys[0])
-	}
-
-	if args.Path == nil {
+	pathNode := resolveArg(raw, resolver, "path")
+	if isNull(pathNode) {
 		return nil, errPathRequired
 	}
 
-	if args.Content == nil {
+	if pathNode.Kind != yaml.ScalarNode {
+		return nil, errPathString
+	}
+
+	contentNode := resolveArg(raw, resolver, "content")
+	if isNull(contentNode) {
 		return nil, errContentRequired
 	}
 
-	file := &File{Content: []byte(*args.Content)}
-	if err := file.resolveTarget(*args.Path); err != nil {
+	if contentNode.Kind != yaml.ScalarNode {
+		return nil, errContentScalar
+	}
+
+	file := &File{Content: []byte(contentNode.Value)}
+	if err := file.resolveTarget(pathNode.Value); err != nil {
 		return nil, err
 	}
 
 	return file, nil
+}
+
+// checkFileArgs rejects unrecognized arguments of a `type: file`
+// directive.
+func checkFileArgs(raw *yaml.Node) error {
+	var unknown []string
+
+	for i := 0; i+1 < len(raw.Content); i += 2 {
+		key := raw.Content[i].Value
+
+		switch key {
+		case "type", "when", "path", "content":
+		default:
+			unknown = append(unknown, key)
+		}
+	}
+
+	if len(unknown) == 0 {
+		return nil
+	}
+
+	slices.Sort(unknown)
+
+	return fmt.Errorf("file: %w '%s'", errUnrecognizedArgument, unknown[0])
+}
+
+// isNull reports whether node is absent or a YAML null scalar.
+func isNull(node *yaml.Node) bool {
+	return node == nil || node.Kind == 0 || node.Tag == "!!null"
 }

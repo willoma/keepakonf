@@ -26,6 +26,36 @@ func parseFile(y string) (*directive.Directive, error) {
 	return parsed, nil
 }
 
+// mapResolver supplies default argument nodes by name.
+type mapResolver map[string]*yaml.Node
+
+func (resolver mapResolver) Arg(_ *yaml.Node, name string) *yaml.Node {
+	return resolver[name]
+}
+
+// scalarNode builds a string scalar node.
+func scalarNode(text string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text}
+}
+
+// parseFileWithResolver parses a `type: file` directive against resolver.
+//
+//nolint:wrapcheck // test helper passes the parse error through to Gomega
+func parseFileWithResolver(y string, resolver directive.Resolver) (*directive.Directive, error) {
+	GinkgoHelper()
+
+	var doc yaml.Node
+
+	Expect(yaml.Unmarshal([]byte("type: file\n"+y), &doc)).To(Succeed())
+
+	node := &doc
+	if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
+		node = doc.Content[0]
+	}
+
+	return directive.Parse(node, resolver)
+}
+
 var _ = Describe("Parsing a file directive", func() {
 	DescribeTable("when a required argument is missing",
 		func(y, expected string) {
@@ -40,7 +70,7 @@ var _ = Describe("Parsing a file directive", func() {
 
 	DescribeTable("when path is not a scalar",
 		func(y string) {
-			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("cannot construct")))
+			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("'path' must be a string")))
 		},
 		Entry("rejects a list", "path: [x]\ncontent: x\n"),
 		Entry("rejects a map", "path: {a: b}\ncontent: x\n"),
@@ -58,7 +88,7 @@ var _ = Describe("Parsing a file directive", func() {
 
 	DescribeTable("when content is not a scalar",
 		func(y string) {
-			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("cannot construct")))
+			Expect(parseFile(y)).Error().To(MatchError(ContainSubstring("'content' must be a scalar")))
 		},
 		Entry("rejects a list", "path: x\ncontent: [a, b]\n"),
 		Entry("rejects a map", "path: x\ncontent: {k: v}\n"),
@@ -125,6 +155,31 @@ var _ = Describe("Parsing a file directive", func() {
 		Entry("rejects 'depends'", "depends"),
 		Entry("rejects 'defaults'", "defaults"),
 	)
+
+	Context("when arguments come from defaults", func() {
+		It("fills a missing content from the resolver", func() {
+			parsed, err := parseFileWithResolver("path: .x\n", mapResolver{
+				"content": scalarNode("shared"),
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Kind).To(HaveField("Content", Equal([]byte("shared"))))
+		})
+
+		It("keeps the directive's own key over the resolver", func() {
+			parsed, err := parseFileWithResolver("path: .x\ncontent: own\n", mapResolver{
+				"content": scalarNode("shared"),
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Kind).To(HaveField("Content", Equal([]byte("own"))))
+		})
+
+		It("rejects a non-scalar default, naming the argument", func() {
+			_, err := parseFileWithResolver("path: .x\n", mapResolver{
+				"content": {Kind: yaml.MappingNode, Tag: "!!map"},
+			})
+			Expect(err).To(MatchError(ContainSubstring("'content' must be a scalar")))
+		})
+	})
 })
 
 var _ = Describe("Checking a file directive", func() {

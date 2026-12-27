@@ -38,12 +38,12 @@ var _ = Describe("Parsing a group file", func() {
 	})
 
 	Context("when a group file has a non-string key", func() {
-		It("reads it as a default argument name", func() {
+		It("reads it as a default argument name and warns it was never consumed", func() {
 			dir := confdir()
 			write(dir, "a.yaml", "1: x\n")
 
 			_, warnings := loadOK(dir)
-			Expect(warnings).To(BeEmpty())
+			Expect(warnings).To(ContainSubstring("default '1' was never consumed"))
 		})
 	})
 
@@ -83,10 +83,10 @@ var _ = Describe("Parsing a group file", func() {
 			write(dir, "a.yaml",
 				"description: Desktop\nwhen: {hostname: h}\nuser: willow\ndirectives: []\n")
 
+			cfg, warnings := loadOK(dir)
+
 			// a runs first — b depends on it
-			Expect(
-				loadOK(dir),
-			).To(HaveField("Groups", HaveExactElements(
+			Expect(cfg).To(HaveField("Groups", HaveExactElements(
 				And(
 					HaveField("Name", Equal("a")),
 					HaveField("Description", Equal("Desktop")),
@@ -98,6 +98,7 @@ var _ = Describe("Parsing a group file", func() {
 					HaveField("Depends", Equal([]string{"a"})),
 				),
 			)))
+			Expect(warnings).To(ContainSubstring("default 'user' was never consumed"))
 		})
 	})
 
