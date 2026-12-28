@@ -36,7 +36,7 @@ type (
 	}
 
 	// kindBuilder parses a directive type's arguments into its Kind.
-	kindBuilder func(raw *yaml.Node, resolver Resolver) (Kind, error)
+	kindBuilder func(raw *yaml.Node, confdir string, resolver Resolver) (Kind, error)
 
 	// Resolver resolves a directive argument through the default-argument
 	// cascade — the directive's own mapping first, then the default scopes.
@@ -138,9 +138,10 @@ func (Skipped) Conforming() bool { return true }
 func (Skipped) verdict() {}
 
 // Parse parses a directive node — its envelope, `when` condition and
-// kind arguments. resolver supplies arguments from the default-argument
-// scopes; nil resolves the directive's own keys only.
-func Parse(raw *yaml.Node, resolver Resolver) (*Directive, error) {
+// kind arguments. confdir is the config directory `source:` payloads
+// resolve against; resolver supplies arguments from the default-argument
+// scopes (nil resolves the directive's own keys only).
+func Parse(raw *yaml.Node, confdir string, resolver Resolver) (*Directive, error) {
 	if raw.Kind != yaml.MappingNode {
 		return nil, errExpectedMap
 	}
@@ -173,7 +174,7 @@ func Parse(raw *yaml.Node, resolver Resolver) (*Directive, error) {
 		cond = parsed
 	}
 
-	kind, err := builder(raw, resolver)
+	kind, err := builder(raw, confdir, resolver)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +185,7 @@ func Parse(raw *yaml.Node, resolver Resolver) (*Directive, error) {
 // UnmarshalYAML parses a directive with its own keys only — Parse is the
 // full entry point config uses to resolve defaults.
 func (d *Directive) UnmarshalYAML(raw *yaml.Node) error {
-	parsed, err := Parse(raw, nil)
+	parsed, err := Parse(raw, "", nil)
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package directive
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +20,8 @@ type (
 		Target Target
 		// Content is the verbatim content to place.
 		Content []byte
+		// Mode is the declared permissions — nil when undeclared.
+		Mode *fs.FileMode
 	}
 
 	// Target is where a `file` directive lands.
@@ -43,17 +46,25 @@ type (
 
 // Static file-directive errors.
 var (
-	errContentRequired = errors.New("'file' requires 'content'")
+	errContentRequired = errors.New("'file' requires 'content' or 'source'")
 	errContentScalar   = errors.New("'content' must be a scalar")
+	errContentSource   = errors.New("'content' and 'source' are mutually exclusive")
+	errModeDigits      = errors.New("'mode' must be a string of octal digits")
+	errModeRange       = errors.New("'mode' must not exceed 0o777")
 	errPathRequired    = errors.New("'file' requires 'path'")
 	errPathString      = errors.New("'path' must be a string")
+	errSourceEmpty     = errors.New("'source' must not be empty")
+	errSourceEscapes   = errors.New("'source' escapes the config directory")
+	errSourceRelative  = errors.New("'source' must be a path relative to the config directory")
+	errSourceString    = errors.New("'source' must be a string")
+	errSourceTilde     = errors.New("'~' paths are not supported for 'source'")
 )
 
-// Check checks existence plus byte-exact content at the managed path.
-// System targets are checked locally until the elevation tickets route
-// them through the helper.
+// Check checks existence, byte-exact content and — when declared —
+// permissions at the managed path. System targets are checked locally
+// until the elevation tickets route them through the helper.
 func (file *File) Check(env Env) Verdict {
-	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content))
+	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content, file.Mode))
 }
 
 // Describe returns the one-line identity for reports — the absolute
@@ -65,7 +76,7 @@ func (file *File) Describe(env Env) string {
 // Apply atomically writes the managed file, creating missing parents.
 func (file *File) Apply(env Env) error {
 	//nolint:wrapcheck // fsops errors already carry the target path
-	return fsops.ApplyTarget(file.Target.abs(env.Home), file.Content)
+	return fsops.ApplyTarget(file.Target.abs(env.Home), file.Content, file.Mode)
 }
 
 // verdictOf maps an fsops check result to the directive verdict.
@@ -123,8 +134,8 @@ func (target SystemTarget) abs(string) string {
 }
 
 // buildFile validates the arguments of a `type: file` directive,
-// resolving path and content through the default-argument cascade.
-func buildFile(raw *yaml.Node, resolver Resolver) (Kind, error) {
+// resolving them through the default-argument cascade.
+func buildFile(raw *yaml.Node, confdir string, resolver Resolver) (Kind, error) {
 	if err := checkFileArgs(raw); err != nil {
 		return nil, err
 	}
@@ -138,16 +149,23 @@ func buildFile(raw *yaml.Node, resolver Resolver) (Kind, error) {
 		return nil, errPathString
 	}
 
-	contentNode := resolveArg(raw, resolver, "content")
-	if isNull(contentNode) {
-		return nil, errContentRequired
+	content, err := resolveContent(raw, confdir, resolver)
+	if err != nil {
+		return nil, err
 	}
 
-	if contentNode.Kind != yaml.ScalarNode {
-		return nil, errContentScalar
+	var mode *fs.FileMode
+
+	if modeNode := resolveArg(raw, resolver, "mode"); modeNode != nil {
+		parsed, err := parseMode(modeNode)
+		if err != nil {
+			return nil, err
+		}
+
+		mode = parsed
 	}
 
-	file := &File{Content: []byte(contentNode.Value)}
+	file := &File{Content: content, Mode: mode}
 	if err := file.resolveTarget(pathNode.Value); err != nil {
 		return nil, err
 	}
@@ -164,7 +182,7 @@ func checkFileArgs(raw *yaml.Node) error {
 		key := raw.Content[i].Value
 
 		switch key {
-		case "type", "when", "path", "content":
+		case "type", "when", "path", "content", "source", "mode":
 		default:
 			unknown = append(unknown, key)
 		}

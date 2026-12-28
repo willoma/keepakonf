@@ -19,7 +19,7 @@ var _ = Describe("Applying a target file", func() {
 		root := GinkgoT().TempDir()
 		target := filepath.Join(root, "d", "e", "f")
 
-		Expect(fsops.ApplyTarget(target, []byte("hi"))).To(Succeed())
+		Expect(fsops.ApplyTarget(target, []byte("hi"), nil)).To(Succeed())
 		Expect(os.ReadFile(target)).To(Equal([]byte("hi")))
 		Expect(filepath.Join(root, "d")).To(BeADirectory())
 		Expect(filepath.Join(root, "d", "e")).To(BeADirectory())
@@ -31,7 +31,7 @@ var _ = Describe("Applying a target file", func() {
 		root := GinkgoT().TempDir()
 		target := filepath.Join(root, "d", "f")
 
-		Expect(fsops.ApplyTarget(target, []byte("hi"))).To(Succeed())
+		Expect(fsops.ApplyTarget(target, []byte("hi"), nil)).To(Succeed())
 		Expect(fileMode(target)).To(Equal(fs.FileMode(0o644) &^ umask))
 		Expect(fileMode(filepath.Join(root, "d"))).To(Equal(fs.FileMode(0o755) &^ umask))
 	})
@@ -42,7 +42,7 @@ var _ = Describe("Applying a target file", func() {
 		Expect(os.WriteFile(target, []byte("actual"), 0o600)).To(Succeed())
 		Expect(os.Chmod(target, 0o600)).To(Succeed())
 
-		Expect(fsops.ApplyTarget(target, []byte("wanted"))).To(Succeed())
+		Expect(fsops.ApplyTarget(target, []byte("wanted"), nil)).To(Succeed())
 		Expect(os.ReadFile(target)).To(Equal([]byte("wanted")))
 		Expect(fileMode(target)).To(Equal(fs.FileMode(0o600)))
 	})
@@ -52,7 +52,7 @@ var _ = Describe("Applying a target file", func() {
 		target := filepath.Join(root, ".x")
 		Expect(os.Symlink("/etc/hostname", target)).To(Succeed())
 
-		Expect(fsops.ApplyTarget(target, []byte("hi"))).To(Succeed())
+		Expect(fsops.ApplyTarget(target, []byte("hi"), nil)).To(Succeed())
 
 		info, err := os.Lstat(target)
 		Expect(err).NotTo(HaveOccurred())
@@ -65,7 +65,7 @@ var _ = Describe("Applying a target file", func() {
 		target := filepath.Join(root, ".x")
 		Expect(os.Mkdir(target, 0o755)).To(Succeed())
 
-		Expect(fsops.ApplyTarget(target, []byte("hi"))).Error().To(
+		Expect(fsops.ApplyTarget(target, []byte("hi"), nil)).Error().To(
 			MatchError(ContainSubstring("cannot write")),
 		)
 
@@ -78,15 +78,36 @@ var _ = Describe("Applying a target file", func() {
 		root := GinkgoT().TempDir()
 		Expect(os.WriteFile(filepath.Join(root, "blocker"), []byte("x"), 0o644)).To(Succeed())
 
-		Expect(fsops.ApplyTarget(filepath.Join(root, "blocker", "child"), []byte("hi"))).Error().To(
+		Expect(fsops.ApplyTarget(filepath.Join(root, "blocker", "child"), []byte("hi"), nil)).Error().To(
 			MatchError(ContainSubstring("is not a directory")),
 		)
 	})
 
 	It("fails when the target has no file name", func() {
-		Expect(fsops.ApplyTarget("", []byte("hi"))).Error().To(
+		Expect(fsops.ApplyTarget("", []byte("hi"), nil)).Error().To(
 			MatchError(ContainSubstring("has no file name")),
 		)
+	})
+
+	It("applies a declared mode exactly", func() {
+		root := GinkgoT().TempDir()
+		target := filepath.Join(root, ".x")
+		mode := fs.FileMode(0o666)
+
+		Expect(fsops.ApplyTarget(target, []byte("hi"), &mode)).To(Succeed())
+		Expect(fileMode(target)).To(Equal(mode))
+	})
+
+	It("applies a declared mode over an existing file's mode", func() {
+		root := GinkgoT().TempDir()
+		target := filepath.Join(root, ".x")
+		Expect(os.WriteFile(target, []byte("actual"), 0o644)).To(Succeed())
+		Expect(os.Chmod(target, 0o644)).To(Succeed())
+
+		mode := fs.FileMode(0o600)
+
+		Expect(fsops.ApplyTarget(target, []byte("wanted"), &mode)).To(Succeed())
+		Expect(fileMode(target)).To(Equal(mode))
 	})
 })
 

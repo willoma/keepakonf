@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"go.yaml.in/yaml/v4"
 
@@ -75,7 +76,7 @@ func parseGroup(path, name string, global *Scope) (*Group, error) {
 	for i, raw := range rawDirectives {
 		env := &Env{group: group.Defaults, global: global}
 
-		parsed, err := directive.Parse(raw, env)
+		parsed, err := directive.Parse(raw, filepath.Dir(path), env)
 		if err != nil {
 			return nil, at(path, fmt.Errorf("group '%s': directive #%d: %w", name, i, err))
 		}

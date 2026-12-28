@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 )
 
 type (
@@ -38,10 +39,11 @@ const (
 	Failed
 )
 
-// CheckTarget checks existence plus byte-exact content at target —
-// ownership is unchecked. A symlink at target is drift naming its
-// destination; a directory or other non-file is a failure.
-func CheckTarget(target string, content []byte) Result {
+// CheckTarget checks existence, byte-exact content and — when mode is
+// declared — permissions at target; ownership is unchecked. A symlink
+// at target is drift naming its destination; a directory or other
+// non-file is a failure.
+func CheckTarget(target string, content []byte, mode *fs.FileMode) Result {
 	info, err := os.Lstat(target)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -53,12 +55,12 @@ func CheckTarget(target string, content []byte) Result {
 		return Result{Status: Failed, Summary: fmt.Sprintf("cannot stat %q: %v", target, err)}
 	}
 
-	mode := info.Mode()
-	if mode&os.ModeSymlink != 0 {
+	fileMode := info.Mode()
+	if fileMode&os.ModeSymlink != 0 {
 		return symlinkDrift(target)
 	}
 
-	if !mode.IsRegular() {
+	if !fileMode.IsRegular() {
 		if info.IsDir() {
 			return Result{Status: Failed, Summary: fmt.Sprintf("%q is a directory", target)}
 		}
@@ -66,7 +68,7 @@ func CheckTarget(target string, content []byte) Result {
 		return Result{Status: Failed, Summary: fmt.Sprintf("%q is not a regular file", target)}
 	}
 
-	return contentDrift(target, content)
+	return fileDrift(target, info, content, mode)
 }
 
 // symlinkDrift reports a symlink at target as drift, naming its
@@ -80,18 +82,40 @@ func symlinkDrift(target string) Result {
 	return Result{Status: Drifted, Summary: "is a symlink -> " + dest}
 }
 
-// contentDrift compares target's bytes with the expected content.
-func contentDrift(target string, content []byte) Result {
+// fileDrift compares target's content and declared permissions.
+func fileDrift(target string, info fs.FileInfo, content []byte, mode *fs.FileMode) Result {
 	live, err := os.ReadFile(target) //nolint:gosec // G304: target is the managed path being checked
 	if err != nil {
 		return Result{Status: Failed, Summary: fmt.Sprintf("cannot read %q: %v", target, err)}
 	}
 
-	if bytes.Equal(live, content) {
+	var (
+		drift                  []string
+		liveText, expectedText *string
+	)
+
+	if !bytes.Equal(live, content) {
+		drift = append(drift, "content differs")
+		liveStr, expectedStr := string(live), string(content)
+		liveText, expectedText = &liveStr, &expectedStr
+	}
+
+	if mode != nil {
+		liveMode := info.Mode().Perm() & 0o777
+		if liveMode != *mode&0o777 {
+			drift = append(drift,
+				fmt.Sprintf("mode is %04o, expected %04o", liveMode, *mode&0o777))
+		}
+	}
+
+	if len(drift) == 0 {
 		return Result{Status: Conforms}
 	}
 
-	liveText, expectedText := string(live), string(content)
-
-	return Result{Status: Drifted, Summary: "content differs", Live: &liveText, Expected: &expectedText}
+	return Result{
+		Status:   Drifted,
+		Summary:  strings.Join(drift, ", "),
+		Live:     liveText,
+		Expected: expectedText,
+	}
 }
