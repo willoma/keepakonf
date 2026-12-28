@@ -1,9 +1,13 @@
 # Agent skills
 
-Managed with [Skills Manager](https://skillsmanager.dev/), deployed as
-symlinks into `.agents/skills/` — deliberately untracked (tooling, not
-project content). Reproduce on another machine with
-`scripts/install-skills` (idempotent). Deployed set: `ls .agents/skills/`.
+Optional local tooling, not tracked in the repository. The skills used on this
+repo are listed below; install them however you prefer.
+
+The global `willoma-go-conventions` skill refers to the library names
+`assertions`, `matchers`, `writing-specs`, and `tables-and-dynamic-specs`; in
+this project the Gomega/Ginkgo skills are deployed with the `gomega-` and
+`ginkgo-` prefixes listed below (`gomega-assertions`, `gomega-matchers`,
+`ginkgo-writing-specs`, `ginkgo-tables-and-dynamic-specs`).
 
 ## mattpocock/skills
 
@@ -24,9 +28,8 @@ gomega-assertions, gomega-async, gomega-composing-matchers,
 gomega-custom-matchers, gomega-gbytes, gomega-gexec, gomega-ghttp,
 gomega-gleak, gomega-gstruct, gomega-matchers, gomega-overview
 
-`ginkgo-`/`gomega-` prefixes are ours, added by the script post-deploy
-(the CLI cannot rename); they keep bare upstream names ("overview",
-"setup", "running") self-describing.
+`ginkgo-`/`gomega-` prefixes are ours, added when deploying; they keep bare
+upstream names ("overview", "setup", "running") self-describing.
 
 ## samber/cc-skills-golang
 
