@@ -1,4 +1,4 @@
-package contextvars_test
+package runctx_test
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestContextVars(t *testing.T) {
+func TestRunCtx(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "contextvars suite")
+	RunSpecs(t, "runctx suite")
 }

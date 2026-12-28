@@ -5,14 +5,14 @@ import (
 	"io"
 
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/contextvars"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // Check checks every directive in every group — errors never abort the
 // survey. `when`-conditioned groups and directives are skipped without
 // being checked: the group's `when` and each directive's `when` conjoin.
-func Check(ctx *contextvars.Context, groups []*config.Group, env directive.Env) []GroupOutcome {
+func Check(ctx *runctx.Context, groups []*config.Group, env directive.Env) []GroupOutcome {
 	outcomes := make([]GroupOutcome, 0, len(groups))
 
 	for _, group := range groups {
@@ -26,7 +26,7 @@ func Check(ctx *contextvars.Context, groups []*config.Group, env directive.Env) 
 }
 
 // checkGroup checks one group's directives in declared order.
-func checkGroup(ctx *contextvars.Context, group *config.Group, env directive.Env) []DirectiveOutcome {
+func checkGroup(ctx *runctx.Context, group *config.Group, env directive.Env) []DirectiveOutcome {
 	groupActive := group.When.Matches(ctx)
 	outcomes := make([]DirectiveOutcome, 0, len(group.Directives))
 
@@ -40,7 +40,7 @@ func checkGroup(ctx *contextvars.Context, group *config.Group, env directive.Env
 // checkDirective checks one directive unless its own or its group's
 // `when` condition excludes it — a skipped directive is never checked.
 func checkDirective(
-	ctx *contextvars.Context,
+	ctx *runctx.Context,
 	item *directive.Directive,
 	groupActive bool,
 	env directive.Env,

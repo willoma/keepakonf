@@ -5,7 +5,7 @@ import (
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/willoma/keepakonf/internal/contextvars"
+	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
 )
 
@@ -28,7 +28,7 @@ func parse(text string) (*when.Cond, error) {
 }
 
 // match reports whether text matches ctx, failing on parse error.
-func match(ctx *contextvars.Context, text string) bool {
+func match(ctx *runctx.Context, text string) bool {
 	GinkgoHelper()
 
 	cond, err := parse(text)
@@ -38,8 +38,8 @@ func match(ctx *contextvars.Context, text string) bool {
 }
 
 // machineCtx is a fixed context for matching specs.
-func machineCtx() contextvars.Context {
-	return contextvars.Context{
+func machineCtx() runctx.Context {
+	return runctx.Context{
 		Hostname: "desk",
 		Os:       "linux",
 		Arch:     "amd64",
@@ -105,7 +105,7 @@ var _ = Describe("Matching a when condition", func() {
 
 	Context("when a var is undetermined", func() {
 		It("never matches, even against the empty string", func() {
-			ctx := contextvars.Context{Hostname: "desk"}
+			ctx := runctx.Context{Hostname: "desk"}
 
 			Expect(match(&ctx, "{distrib: arch}")).To(BeFalse())
 			Expect(match(&ctx, "{distrib: \"\"}")).To(BeFalse())

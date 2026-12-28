@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/willoma/keepakonf/internal/contextvars"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 type (
@@ -107,7 +107,7 @@ func parseClause(key, value *yaml.Node) (clause, error) {
 		return clause{}, errWhenKey
 	}
 
-	if !slices.Contains(contextvars.Names(), key.Value) {
+	if !slices.Contains(runctx.Names(), key.Value) {
 		return clause{}, fmt.Errorf("%w '%s' in 'when'", errWhenUnknownVar, key.Value)
 	}
 
@@ -144,7 +144,7 @@ func parseValues(name string, value *yaml.Node) ([]string, error) {
 
 // Matches reports whether the condition holds on this machine — a nil
 // condition (no `when`) always holds.
-func (cond *Cond) Matches(ctx *contextvars.Context) bool {
+func (cond *Cond) Matches(ctx *runctx.Context) bool {
 	if cond == nil {
 		return true
 	}
@@ -159,7 +159,7 @@ func (cond *Cond) Matches(ctx *contextvars.Context) bool {
 }
 
 // matches reports whether every clause of the alternative holds.
-func (alt alternative) matches(ctx *contextvars.Context) bool {
+func (alt alternative) matches(ctx *runctx.Context) bool {
 	for _, part := range alt {
 		if !part.matches(ctx) {
 			return false
@@ -172,7 +172,7 @@ func (alt alternative) matches(ctx *contextvars.Context) bool {
 // matches reports whether the clause's var matches any accepted value.
 // An undetermined var (empty live value) never matches; the family var
 // is a set of space-separated tokens, any of which may match.
-func (part clause) matches(ctx *contextvars.Context) bool {
+func (part clause) matches(ctx *runctx.Context) bool {
 	live, ok := ctx.Var(part.name)
 	if !ok || live == "" {
 		return false

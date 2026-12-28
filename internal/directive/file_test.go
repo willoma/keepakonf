@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // parseFile parses a `type: file` directive whose arguments are the YAML
@@ -53,7 +54,7 @@ func parseFileAt(confdir, y string, resolver directive.Resolver) (*directive.Dir
 		node = doc.Content[0]
 	}
 
-	return directive.Parse(node, confdir, resolver)
+	return directive.Parse(runctx.Background(confdir), node, resolver)
 }
 
 var _ = Describe("Parsing a file directive", func() {

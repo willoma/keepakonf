@@ -4,11 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // scan collects top-level *.yaml files as groups. .yml and non-YAML
 // files are errors; subdirectories are payload space and ignored.
-func scan(dir string, global *Scope) ([]*Group, error) {
+func scan(ctx *runctx.Context, global *Scope) ([]*Group, error) {
+	dir := ctx.Confdir
+
 	entries, err := os.ReadDir(dir) // sorted by filename
 	if err != nil {
 		return nil, at(dir, err)
@@ -29,7 +33,7 @@ func scan(dir string, global *Scope) ([]*Group, error) {
 			continue
 		}
 
-		group, err := parseGroup(path, strings.TrimSuffix(name, ".yaml"), global)
+		group, err := parseGroup(ctx, path, strings.TrimSuffix(name, ".yaml"), global)
 		if err != nil {
 			return nil, err
 		}

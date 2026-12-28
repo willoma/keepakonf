@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/fsops"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 type (
@@ -135,7 +136,7 @@ func (target SystemTarget) abs(string) string {
 
 // buildFile validates the arguments of a `type: file` directive,
 // resolving them through the default-argument cascade.
-func buildFile(raw *yaml.Node, confdir string, resolver Resolver) (Kind, error) {
+func buildFile(ctx *runctx.Context, raw *yaml.Node, resolver Resolver) (Kind, error) {
 	if err := checkFileArgs(raw); err != nil {
 		return nil, err
 	}
@@ -149,7 +150,7 @@ func buildFile(raw *yaml.Node, confdir string, resolver Resolver) (Kind, error) 
 		return nil, errPathString
 	}
 
-	content, err := resolveContent(raw, confdir, resolver)
+	content, err := resolveContent(ctx, raw, resolver)
 	if err != nil {
 		return nil, err
 	}

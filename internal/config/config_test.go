@@ -6,9 +6,17 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/willoma/keepakonf/internal/config"
 )
 
 var _ = Describe("Loading a config directory", func() {
+	Context("when the config directory cannot be located", func() {
+		It("returns ErrNoConfigDir", func() {
+			Expect(load("")).Error().To(MatchError(config.ErrNoConfigDir))
+		})
+	})
+
 	Context("when the config directory does not exist", func() {
 		It("fails, explaining what the directory should hold", func() {
 			missing := filepath.Join(GinkgoT().TempDir(), "keepakonf")

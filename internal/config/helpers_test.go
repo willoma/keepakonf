@@ -9,6 +9,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/config"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // confdir builds a temp config dir with an empty keepakonf.yaml.
@@ -32,7 +33,7 @@ func write(dir, name, content string) {
 func load(dir string) (*config.Config, string, error) {
 	var warn bytes.Buffer
 
-	cfg, err := config.LoadFrom(dir, &warn)
+	cfg, err := config.LoadFrom(runctx.Background(dir), &warn)
 
 	return cfg, warn.String(), err
 }

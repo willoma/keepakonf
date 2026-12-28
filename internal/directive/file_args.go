@@ -9,10 +9,12 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // resolveContent resolves `content:` or `source:` — mutually exclusive.
-func resolveContent(raw *yaml.Node, confdir string, resolver Resolver) ([]byte, error) {
+func resolveContent(ctx *runctx.Context, raw *yaml.Node, resolver Resolver) ([]byte, error) {
 	contentNode := resolveArg(raw, resolver, "content")
 	sourceNode := resolveArg(raw, resolver, "source")
 
@@ -39,7 +41,7 @@ func resolveContent(raw *yaml.Node, confdir string, resolver Resolver) ([]byte, 
 		return nil, errSourceString
 	}
 
-	return readSource(sourceNode.Value, confdir)
+	return readSource(ctx, sourceNode.Value)
 }
 
 // parseMode parses a `mode:` argument — a string of octal digits,
@@ -66,7 +68,7 @@ func parseMode(node *yaml.Node) (*fs.FileMode, error) {
 
 // readSource reads a `source:` payload — a path relative to the config
 // directory, resolved at load time.
-func readSource(raw, confdir string) ([]byte, error) {
+func readSource(ctx *runctx.Context, raw string) ([]byte, error) {
 	if strings.HasPrefix(raw, "/") {
 		return nil, errSourceRelative
 	}
@@ -80,7 +82,7 @@ func readSource(raw, confdir string) ([]byte, error) {
 		return nil, err
 	}
 
-	path := filepath.Join(confdir, rel)
+	path := filepath.Join(ctx.Confdir, rel)
 
 	content, err := os.ReadFile(path) //nolint:gosec // G304: source path is validated inside the config directory
 	if err != nil {

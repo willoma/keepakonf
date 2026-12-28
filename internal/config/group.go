@@ -3,11 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
 )
 
@@ -57,7 +57,7 @@ var (
 // or a map with the reserved keys `description`, `depends`,
 // `directives:`, `when` — every other top-level key is a group-level
 // default argument. An empty file is an empty group.
-func parseGroup(path, name string, global *Scope) (*Group, error) {
+func parseGroup(ctx *runctx.Context, path, name string, global *Scope) (*Group, error) {
 	root, err := decodeDocument(path)
 	if err != nil {
 		return nil, at(path, fmt.Errorf("group '%s': %w", name, err))
@@ -76,7 +76,7 @@ func parseGroup(path, name string, global *Scope) (*Group, error) {
 	for i, raw := range rawDirectives {
 		env := &Env{group: group.Defaults, global: global}
 
-		parsed, err := directive.Parse(raw, filepath.Dir(path), env)
+		parsed, err := directive.Parse(ctx, raw, env)
 		if err != nil {
 			return nil, at(path, fmt.Errorf("group '%s': directive #%d: %w", name, i, err))
 		}

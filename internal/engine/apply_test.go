@@ -7,9 +7,9 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/contextvars"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/engine"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // scriptedKind is a directive kind whose Check verdicts follow a script,
@@ -78,7 +78,7 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", first, second, third)}
 
-		outcomes := engine.Check(&contextvars.Context{}, groups, directive.Env{})
+		outcomes := engine.Check(&runctx.Context{}, groups, directive.Env{})
 		engine.Apply(groups, directive.Env{}, outcomes)
 
 		Expect(log).To(Equal([]string{"a", "b"}))
@@ -101,7 +101,7 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
 
-		outcomes := engine.Check(&contextvars.Context{}, groups, directive.Env{})
+		outcomes := engine.Check(&runctx.Context{}, groups, directive.Env{})
 		engine.Apply(groups, directive.Env{}, outcomes)
 
 		Expect(log).To(BeEmpty())
@@ -133,7 +133,7 @@ var _ = Describe("Applying drifted directives", func() {
 			scriptedGroup("s", sibling),
 		}
 
-		outcomes := engine.Check(&contextvars.Context{}, groups, directive.Env{})
+		outcomes := engine.Check(&runctx.Context{}, groups, directive.Env{})
 		engine.Apply(groups, directive.Env{}, outcomes)
 
 		Expect(log).To(Equal([]string{"a", "c"}))
