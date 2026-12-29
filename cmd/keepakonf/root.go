@@ -12,9 +12,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/contextvars"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/engine"
+	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/version"
 )
 
@@ -73,7 +73,9 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 	verbosity := runVerbosity(cmd)
 
-	cfg, err := config.Load(cmd.ErrOrStderr())
+	ctx := runctx.New(cmd.Context())
+
+	cfg, err := config.LoadFrom(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		//nolint:wrapcheck // config errors carry their own location context
 		return err
@@ -92,8 +94,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	env := directive.Env{Home: home}
-	ctx := contextvars.Gather(cfg.Dir)
-	outcomes := engine.Check(&ctx, groups, env)
+	outcomes := engine.Check(ctx, groups, env)
 
 	if engine.AllConform(outcomes) {
 		reportConformance(cmd, outcomes, verbosity)
@@ -157,6 +158,7 @@ func reportConformance(cmd *cobra.Command, outcomes []engine.GroupOutcome, verbo
 func stdinIsTerminal(stdin io.Reader) bool {
 	file, ok := stdin.(*os.File)
 	if !ok {
+		// Termios needs an fd; non-file readers are never terminals.
 		return false
 	}
 

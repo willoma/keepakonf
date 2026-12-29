@@ -31,20 +31,23 @@ when:
     - ubuntu
 ```
 
-An unknown context var name is a load error.
+An unknown context var name warns at load and never matches.
 
 ## Context vars
 
 | var | meaning |
 |---|---|
 | `hostname` | the machine's hostname |
+| `os` | the operating system — `linux`, `macos`, … |
+| `arch` | the CPU architecture — `amd64`, `arm64`, … |
 | `distrib` | the distribution name — os-release `ID` (`arch`, `debian`…); the exact-match var |
 | `family` | os-release `ID_LIKE`, falling back to `ID` — `family: debian` tests "this distro or anything based on debian" |
-| `codename` | os-release `VERSION_CODENAME` (`bookworm`…); `unknown` on rolling distros |
-| `confdir` | the config directory's path — lets conditions locate sibling files |
+| `version` | the distribution release — os-release `VERSION_ID` (`26.04`…); empty on rolling distributions |
+| `codename` | os-release `VERSION_CODENAME` (`bookworm`…) |
 
-Values that cannot be determined read `unknown`. `keepakonf context` prints
-the live values for the machine it runs on.
+A var that cannot be determined is empty and never matches a condition.
+`keepakonf context` prints the live values for the machine it runs on — these
+seven vars, plus the config directory's path (which is not testable by `when`).
 
 ## Skipped, not failed
 

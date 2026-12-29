@@ -62,10 +62,6 @@ func (scope *Scope) set(name string, value *yaml.Node) {
 
 // arg returns the default for name and records it consumed.
 func (scope *Scope) arg(name string) *yaml.Node {
-	if scope == nil {
-		return nil
-	}
-
 	value, found := scope.values[name]
 	if !found {
 		return nil
@@ -79,10 +75,6 @@ func (scope *Scope) arg(name string) *yaml.Node {
 // unconsumed returns the default names never pulled by a directive,
 // sorted.
 func (scope *Scope) unconsumed() []string {
-	if scope == nil {
-		return nil
-	}
-
 	var names []string
 
 	for name := range scope.values {
@@ -138,33 +130,12 @@ func checkScopeName(name string) error {
 	return nil
 }
 
-// Arg resolves an argument through the cascade: the directive's own
-// mapping first, then group defaults, then global defaults. A hit in a
-// scope records the name as consumed.
-func (env *Env) Arg(own *yaml.Node, name string) *yaml.Node {
-	if node := mappingValue(own, name); node != nil {
-		return node
-	}
-
+// Arg resolves an argument from the default scopes: group defaults, then
+// global defaults. A hit in a scope records the name as consumed.
+func (env *Env) Arg(name string) *yaml.Node {
 	if node := env.group.arg(name); node != nil {
 		return node
 	}
 
 	return env.global.arg(name)
-}
-
-// mappingValue returns the value node of a key in a YAML mapping.
-func mappingValue(mapping *yaml.Node, name string) *yaml.Node {
-	if mapping == nil || mapping.Kind != yaml.MappingNode {
-		return nil
-	}
-
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		key := mapping.Content[i]
-		if key.Kind == yaml.ScalarNode && key.Value == name {
-			return mapping.Content[i+1]
-		}
-	}
-
-	return nil
 }

@@ -1,28 +1,25 @@
 # keepakonf
 
-## Answer first, act on approval
+## Issue tracker
 
-A question is never approval to act: answer it and stop. Change state
-(commands, files) only on explicit approval or instruction. See `docs/agents/workflow.md`.
+Issues live in this repo's GitHub Issues (use `gh`). See `docs/agents/issue-tracker.md` for labels and `/wayfinder`.
 
-## Agent skills
+- Branch names: `feat/<issue>-<slug>` or `fix/<issue>-<slug>`; other fitting prefixes are allowed (e.g. `port/`, `docs/`, `chore/`).
+- One PR per issue, squash-merged.
+- PR bodies follow `.github/PULL_REQUEST_TEMPLATE.md` and link the resolved issue with `Closes #<n>` (`Closes: none` when there is no issue).
 
-### Issue tracker
+## Checks
 
-Issues are tracked in this repo's GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Run `make check` (lint and test) before submitting.
 
-### Domain docs
+## Domain docs
 
-Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. Use the glossary's vocabulary. See `docs/agents/domain.md`.
 
-### Testing
+## Testing
 
-Specs use Ginkgo + Gomega; node names must form readable sentences. See `docs/agents/testing.md`.
+Specs use Ginkgo + Gomega via `make test`. See `docs/agents/testing.md`.
 
-### Workflow
-
-How to collaborate: discuss before implementing structural changes; commit and push are persistent toggles (default on); use the agent scripts in `scripts/agents/`. See `docs/agents/workflow.md`.
-
-### User docs
+## User docs
 
 User-facing documentation lives in `docs/user/` — the mdBook source for https://willoma.github.io/keepakonf (`book.toml` in `docs/`). Prose must use `GLOSSARY.md` vocabulary exactly.

@@ -1,6 +1,7 @@
 package directive_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -9,27 +10,21 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // parseFile parses a `type: file` directive whose arguments are the YAML
 // lines y.
-//
-//nolint:wrapcheck // test helper passes the parse error through to Gomega
 func parseFile(y string) (*directive.Directive, error) {
 	GinkgoHelper()
 
-	parsed := &directive.Directive{}
-	if err := yaml.Unmarshal([]byte("type: file\n"+y), parsed); err != nil {
-		return nil, err
-	}
-
-	return parsed, nil
+	return parseFileAt("", y, nil)
 }
 
 // mapResolver supplies default argument nodes by name.
 type mapResolver map[string]*yaml.Node
 
-func (resolver mapResolver) Arg(_ *yaml.Node, name string) *yaml.Node {
+func (resolver mapResolver) Arg(name string) *yaml.Node {
 	return resolver[name]
 }
 
@@ -38,10 +33,10 @@ func scalarNode(text string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text}
 }
 
-// parseFileWithResolver parses a `type: file` directive against resolver.
+// parseFileAt parses a `type: file` directive against confdir and resolver.
 //
 //nolint:wrapcheck // test helper passes the parse error through to Gomega
-func parseFileWithResolver(y string, resolver directive.Resolver) (*directive.Directive, error) {
+func parseFileAt(confdir, y string, resolver directive.Resolver) (*directive.Directive, error) {
 	GinkgoHelper()
 
 	var doc yaml.Node
@@ -53,7 +48,10 @@ func parseFileWithResolver(y string, resolver directive.Resolver) (*directive.Di
 		node = doc.Content[0]
 	}
 
-	return directive.Parse(node, resolver)
+	ctx := runctx.NewFrom(context.Background(), confdir, "missing", "also-missing")
+	parsed, _, err := directive.Parse(ctx, node, resolver)
+
+	return parsed, err
 }
 
 var _ = Describe("Parsing a file directive", func() {
@@ -147,39 +145,12 @@ var _ = Describe("Parsing a file directive", func() {
 		Entry("rejects 'fields'", "fields"),
 		Entry("rejects 'lines'", "lines"),
 		Entry("rejects 'block'", "block"),
-		Entry("rejects 'source'", "source"),
-		Entry("rejects 'mode'", "mode"),
 		Entry("rejects 'user'", "user"),
 		Entry("rejects 'group'", "group"),
 		Entry("rejects 'bogus'", "bogus"),
 		Entry("rejects 'depends'", "depends"),
 		Entry("rejects 'defaults'", "defaults"),
 	)
-
-	Context("when arguments come from defaults", func() {
-		It("fills a missing content from the resolver", func() {
-			parsed, err := parseFileWithResolver("path: .x\n", mapResolver{
-				"content": scalarNode("shared"),
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Kind).To(HaveField("Content", Equal([]byte("shared"))))
-		})
-
-		It("keeps the directive's own key over the resolver", func() {
-			parsed, err := parseFileWithResolver("path: .x\ncontent: own\n", mapResolver{
-				"content": scalarNode("shared"),
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Kind).To(HaveField("Content", Equal([]byte("own"))))
-		})
-
-		It("rejects a non-scalar default, naming the argument", func() {
-			_, err := parseFileWithResolver("path: .x\n", mapResolver{
-				"content": {Kind: yaml.MappingNode, Tag: "!!map"},
-			})
-			Expect(err).To(MatchError(ContainSubstring("'content' must be a scalar")))
-		})
-	})
 })
 
 var _ = Describe("Checking a file directive", func() {

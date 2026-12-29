@@ -3,10 +3,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
 )
 
@@ -56,7 +58,12 @@ var (
 // or a map with the reserved keys `description`, `depends`,
 // `directives:`, `when` — every other top-level key is a group-level
 // default argument. An empty file is an empty group.
-func parseGroup(path, name string, global *Scope) (*Group, error) {
+func parseGroup(
+	ctx *runctx.Context,
+	path, name string,
+	global *Scope,
+	warnw io.Writer,
+) (*Group, error) {
 	root, err := decodeDocument(path)
 	if err != nil {
 		return nil, at(path, fmt.Errorf("group '%s': %w", name, err))
@@ -67,7 +74,7 @@ func parseGroup(path, name string, global *Scope) (*Group, error) {
 		Defaults: newScope(fmt.Sprintf("%s (group '%s')", path, name)),
 	}
 
-	rawDirectives, err := group.parseRoot(root)
+	rawDirectives, err := group.parseRoot(ctx, root, warnw)
 	if err != nil {
 		return nil, at(path, fmt.Errorf("group '%s': %w", name, err))
 	}
@@ -75,9 +82,13 @@ func parseGroup(path, name string, global *Scope) (*Group, error) {
 	for i, raw := range rawDirectives {
 		env := &Env{group: group.Defaults, global: global}
 
-		parsed, err := directive.Parse(raw, env)
+		parsed, warnings, err := directive.Parse(ctx, raw, env)
 		if err != nil {
 			return nil, at(path, fmt.Errorf("group '%s': directive #%d: %w", name, i, err))
+		}
+
+		for _, warning := range warnings {
+			warnf(warnw, "%s: directive #%d: %s", group.Defaults.site, i, warning)
 		}
 
 		group.Directives = append(group.Directives, parsed)
@@ -88,7 +99,11 @@ func parseGroup(path, name string, global *Scope) (*Group, error) {
 
 // parseRoot applies the group file's root node — a bare directive list, a
 // map of group settings, or empty — and returns its raw directive nodes.
-func (group *Group) parseRoot(root *yaml.Node) (directives, error) {
+func (group *Group) parseRoot(
+	ctx *runctx.Context,
+	root *yaml.Node,
+	warnw io.Writer,
+) (directives, error) {
 	switch {
 	case isNull(root):
 		return directives{}, nil
@@ -104,14 +119,8 @@ func (group *Group) parseRoot(root *yaml.Node) (directives, error) {
 		group.Description = file.Description
 		group.Depends = file.Depends
 
-		if file.When.Kind != 0 {
-			cond, err := when.Parse(&file.When)
-			if err != nil {
-				//nolint:wrapcheck // parseGroup attaches the file and group context
-				return nil, err
-			}
-
-			group.When = cond
+		if err := group.parseWhen(ctx, &file.When, warnw); err != nil {
+			return nil, err
 		}
 
 		if err := group.Defaults.loadDefaults(file.Defaults); err != nil {
@@ -122,6 +131,28 @@ func (group *Group) parseRoot(root *yaml.Node) (directives, error) {
 	default:
 		return nil, errExpectedGroup
 	}
+}
+
+// parseWhen parses the group's raw `when` node and emits unknown-var
+// warnings.
+func (group *Group) parseWhen(ctx *runctx.Context, raw *yaml.Node, warnw io.Writer) error {
+	if raw.Kind == 0 {
+		return nil
+	}
+
+	cond, warnings, err := when.Parse(ctx, raw)
+	if err != nil {
+		//nolint:wrapcheck // parseGroup attaches the file and group context
+		return err
+	}
+
+	for _, warning := range warnings {
+		warnf(warnw, "%s: %s", group.Defaults.site, warning)
+	}
+
+	group.When = cond
+
+	return nil
 }
 
 // UnmarshalYAML decodes `depends:` — a single group name or a list.

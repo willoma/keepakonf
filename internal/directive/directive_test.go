@@ -1,6 +1,7 @@
 package directive_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -9,20 +10,37 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // parseDirective parses a directive from its YAML document.
-//
-//nolint:wrapcheck // test helper passes the parse error through to Gomega
 func parseDirective(y string) (*directive.Directive, error) {
 	GinkgoHelper()
 
-	parsed := &directive.Directive{}
-	if err := yaml.Unmarshal([]byte(y), parsed); err != nil {
-		return nil, err
+	parsed, _, err := parseDirectiveWarnings(y)
+
+	return parsed, err
+}
+
+// parseDirectiveWarnings parses a directive against a bare run context,
+// surfacing the parse warnings.
+//
+//nolint:wrapcheck // test helper passes the parse error through to Gomega
+func parseDirectiveWarnings(y string) (*directive.Directive, []string, error) {
+	GinkgoHelper()
+
+	var doc yaml.Node
+
+	Expect(yaml.Unmarshal([]byte(y), &doc)).To(Succeed())
+
+	node := &doc
+	if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
+		node = doc.Content[0]
 	}
 
-	return parsed, nil
+	ctx := runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+
+	return directive.Parse(ctx, node, nil)
 }
 
 var _ = Describe("Parsing a directive", func() {
@@ -38,9 +56,6 @@ var _ = Describe("Parsing a directive", func() {
 		Entry("rejects unknown 'package'", "type: package\n", "unknown directive type 'package'"),
 		Entry("rejects unknown 'dconf'", "type: dconf\n", "unknown directive type 'dconf'"),
 		Entry("rejects an unknown type", "type: bogus\n", "unknown directive type 'bogus'"),
-		Entry("rejects an unknown var in 'when'",
-			"type: file\npath: x\ncontent: y\nwhen: {hostnam: x}\n",
-			"unknown context var 'hostnam'"),
 		Entry("rejects a scalar 'when'",
 			"type: file\npath: x\ncontent: y\nwhen: hostname\n",
 			"'when' must be a map or a list of maps"),
@@ -48,6 +63,17 @@ var _ = Describe("Parsing a directive", func() {
 			"type: file\npath: x\ncontent: y\nwhen: {hostname: [1]}\n",
 			"'when' values for 'hostname' must be strings"),
 	)
+
+	Context("when the condition names an unknown var", func() {
+		It("warns and keeps the condition", func() {
+			parsed, warnings, err := parseDirectiveWarnings(
+				"type: file\npath: x\ncontent: y\nwhen: {hostnam: x}\n",
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(warnings).To(ConsistOf("unknown context var 'hostnam' in 'when'"))
+			Expect(parsed.When).NotTo(BeNil())
+		})
+	})
 
 	Context("when the envelope is valid", func() {
 		It("parses the type and the file payload", func() {

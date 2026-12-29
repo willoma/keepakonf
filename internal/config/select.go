@@ -92,11 +92,8 @@ func matchGroups(groups []*Group, pattern string) ([]string, error) {
 	var matched []string
 
 	for _, group := range groups {
-		ok, err := path.Match(folded, strings.ToLower(group.Name))
-		if err != nil {
-			return nil, invalidPattern(pattern, err)
-		}
-
+		//nolint:errcheck // the pattern was validated above
+		ok, _ := path.Match(folded, strings.ToLower(group.Name))
 		if ok {
 			matched = append(matched, group.Name)
 		}

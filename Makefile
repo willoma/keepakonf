@@ -4,7 +4,7 @@ PKG?=./...
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X github.com/willoma/keepakonf/internal/version.Version=$(VERSION)"
 
-.PHONY: build test check lint lint-fix clean help
+.PHONY: build test check lint lint-fix fmt clean help
 
 # Delete targets on error to avoid stale files.
 .DELETE_ON_ERROR:
@@ -48,6 +48,12 @@ lint-fix:
 	@command -v golangci-lint > /dev/null || \
 		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
 	golangci-lint run --fix ./...
+
+## fmt: Format Go files
+fmt:
+	@command -v golangci-lint > /dev/null || \
+		(echo "golangci-lint not found. Install: https://golangci-lint.run" && exit 1)
+	golangci-lint fmt $(PKG)
 
 ## clean: Remove build artifacts
 clean:

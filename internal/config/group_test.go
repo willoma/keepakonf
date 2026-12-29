@@ -111,9 +111,35 @@ var _ = Describe("Parsing a group file", func() {
 				filepath.Join(dir, "a.yaml"), "group 'a'", expected,
 			))
 		},
-		Entry("rejects an unknown var", "when: {hostnam: x}\ndirectives: []\n", "unknown context var 'hostnam'"),
 		Entry("rejects a scalar", "when: hostname\ndirectives: []\n", "'when' must be a map or a list of maps"),
 	)
+
+	Context("when a group condition names an unknown var", func() {
+		It("warns, naming the group, and keeps the condition", func() {
+			dir := confdir()
+			write(dir, "a.yaml", "when: {hostnam: x}\ndirectives: []\n")
+
+			cfg, warnings := loadOK(dir)
+
+			Expect(warnings).To(ContainSubstring(
+				filepath.Join(dir, "a.yaml") + " (group 'a'): unknown context var 'hostnam' in 'when'",
+			))
+			Expect(cfg.Groups[0].When).NotTo(BeNil())
+		})
+	})
+
+	Context("when a directive condition names an unknown var", func() {
+		It("warns, naming the directive index", func() {
+			dir := confdir()
+			write(dir, "a.yaml", "- type: file\n  path: .x\n  content: hi\n  when: {hostnam: x}\n")
+
+			_, warnings := loadOK(dir)
+
+			Expect(warnings).To(ContainSubstring(
+				filepath.Join(dir, "a.yaml") + " (group 'a'): directive #0: unknown context var 'hostnam' in 'when'",
+			))
+		})
+	})
 
 	DescribeTable("for the depends key",
 		func(content string, expected []string) {

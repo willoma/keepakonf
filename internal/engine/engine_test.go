@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 
@@ -9,10 +10,17 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/contextvars"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/engine"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
+
+// testRunCtx builds a run context with no gathered system data.
+func testRunCtx() *runctx.Context {
+	GinkgoHelper()
+
+	return runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+}
 
 // stubKind is a directive kind returning a fixed label and verdict.
 type stubKind struct {
@@ -41,7 +49,7 @@ var _ = Describe("Checking groups", func() {
 			}},
 		}
 
-		Expect(engine.Check(&contextvars.Context{}, groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
+		Expect(engine.Check(testRunCtx(), groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
 			{Name: "first", Outcomes: []engine.DirectiveOutcome{
 				{Label: "a", Verdict: directive.Conforms{}},
 				{Label: "b", Verdict: directive.Drifted{Summary: "missing"}},
@@ -70,7 +78,7 @@ var _ = Describe("Checking groups", func() {
 			},
 		}}
 
-		outcomes := engine.Check(&contextvars.Context{}, groups, directive.Env{Home: home})
+		outcomes := engine.Check(testRunCtx(), groups, directive.Env{Home: home})
 		Expect(outcomes).To(HaveLen(1))
 		Expect(outcomes[0].Outcomes).To(HaveLen(2))
 		Expect(outcomes[0].Outcomes[0]).To(And(

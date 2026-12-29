@@ -6,31 +6,27 @@ package config
 import (
 	"io"
 	"os"
+
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // Config is the resolved configuration: the groups in run order.
 type Config struct {
-	// Dir is the config directory everything was loaded from.
-	Dir string
 	// Groups in run order (`depends` topological, alphabetical tiebreak).
 	Groups []*Group
 }
 
-// Load loads the config directory from its standard location.
-func Load(warnw io.Writer) (*Config, error) {
-	dir, err := Dir()
-	if err != nil {
-		return nil, err
+// LoadFrom loads the config directory named by ctx.Confdir: required
+// keepakonf.yaml, then one group per top-level *.yaml, ordered by
+// `depends`. Warnings (unknown keys, newer version stamp, unconsumed
+// defaults…) go to warnw — pass cmd.ErrOrStderr() from commands,
+// io.Discard from tests.
+func LoadFrom(ctx *runctx.Context, warnw io.Writer) (*Config, error) {
+	dir := ctx.Confdir
+	if dir == "" {
+		return nil, ErrNoConfigDir
 	}
 
-	return LoadFrom(dir, warnw)
-}
-
-// LoadFrom loads a config directory: required keepakonf.yaml, then one
-// group per top-level *.yaml, ordered by `depends`. Warnings (unknown
-// keys, newer version stamp, unconsumed defaults…) go to warnw — pass
-// cmd.ErrOrStderr() from commands, io.Discard from tests.
-func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		return nil, errorf(
@@ -44,7 +40,7 @@ func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 		return nil, err
 	}
 
-	groups, err := scan(dir, global)
+	groups, err := scan(ctx, global, warnw)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +61,7 @@ func LoadFrom(dir string, warnw io.Writer) (*Config, error) {
 		byName[group.Name] = group
 	}
 
-	cfg := &Config{Dir: dir, Groups: make([]*Group, 0, len(groups))}
+	cfg := &Config{Groups: make([]*Group, 0, len(groups))}
 	for _, name := range order {
 		cfg.Groups = append(cfg.Groups, byName[name])
 	}

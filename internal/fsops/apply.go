@@ -19,8 +19,9 @@ var (
 // ApplyTarget atomically writes content to target: a temp file in the
 // target directory, then rename. Missing parent directories are created
 // 0755 & ~umask; a new file lands 0644 & ~umask; an existing file keeps
-// its mode; a symlink at target is replaced by the real file. No backups.
-func ApplyTarget(target string, content []byte) error {
+// its mode; a declared mode is applied exactly; a symlink at target is
+// replaced by the real file. No backups.
+func ApplyTarget(target string, content []byte, mode *fs.FileMode) error {
 	name := filepath.Base(target)
 	if name == "." || name == string(filepath.Separator) {
 		return fmt.Errorf("%q %w", target, errNoFileName)
@@ -32,7 +33,7 @@ func ApplyTarget(target string, content []byte) error {
 	}
 
 	tmp := filepath.Join(parent, fmt.Sprintf(".%s.keepakonf-%d", name, os.Getpid()))
-	if err := writeAtomic(tmp, target, content); err != nil {
+	if err := writeAtomic(tmp, target, content, mode); err != nil {
 		//nolint:errcheck // best-effort cleanup of the temp file
 		_ = os.Remove(tmp)
 
@@ -92,10 +93,15 @@ func missingParents(parent string) ([]string, error) {
 }
 
 // writeAtomic writes content into the temp file tmp and renames it onto
-// target. An existing regular file keeps its mode.
-func writeAtomic(tmp, target string, content []byte) error {
-	mode, keepMode := existingMode(target)
-	if !keepMode {
+// target. A declared mode applies exactly; otherwise an existing regular
+// file keeps its mode and a new file lands 0644 & ~umask.
+func writeAtomic(tmp, target string, content []byte, declared *fs.FileMode) error {
+	mode, exact := existingMode(target)
+	if declared != nil {
+		mode, exact = *declared, true
+	}
+
+	if !exact {
 		mode = 0o644
 	}
 
@@ -105,7 +111,7 @@ func writeAtomic(tmp, target string, content []byte) error {
 		return fmt.Errorf("cannot write %q: %w", target, err)
 	}
 
-	writeErr := writeAndSync(file, content, mode, keepMode)
+	writeErr := writeAndSync(file, content, mode, exact)
 
 	if err := file.Close(); writeErr == nil {
 		writeErr = err
@@ -122,9 +128,9 @@ func writeAtomic(tmp, target string, content []byte) error {
 	return nil
 }
 
-// writeAndSync writes content, syncs it, and restores an existing
-// file's mode exactly — a new file keeps the umask-masked 0644.
-func writeAndSync(file *os.File, content []byte, mode fs.FileMode, keepMode bool) error {
+// writeAndSync writes content, syncs it, and chmods it exactly when
+// exact — a new file keeps the umask-masked 0644.
+func writeAndSync(file *os.File, content []byte, mode fs.FileMode, exact bool) error {
 	if _, err := file.Write(content); err != nil {
 		//nolint:wrapcheck // caller adds the target context
 		return err
@@ -135,7 +141,7 @@ func writeAndSync(file *os.File, content []byte, mode fs.FileMode, keepMode bool
 		return err
 	}
 
-	if keepMode {
+	if exact {
 		if err := file.Chmod(mode); err != nil {
 			//nolint:wrapcheck // caller adds the target context
 			return err
