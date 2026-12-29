@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
 )
@@ -18,6 +19,9 @@ type (
 	Env struct {
 		// Home is the target user's home directory.
 		Home string
+		// System executes system-scope operations — required for system
+		// targets, unused by user-scope ones.
+		System *elevate.System
 	}
 
 	// Kind is a directive's type-specific payload.
@@ -27,6 +31,9 @@ type (
 		// Describe returns the one-line identity for reports — what the
 		// directive manages.
 		Describe(env Env) string
+		// SystemOps returns the system-scope operations the directive
+		// declares for this run — the elevation preflight's input.
+		SystemOps(env Env) []elevate.SysOp
 	}
 
 	// Envelope is the directive envelope — inlined into each kind's

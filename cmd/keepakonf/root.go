@@ -13,6 +13,7 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/version"
@@ -94,6 +95,16 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	env := directive.Env{Home: home}
+
+	// Elevation preflight: the run prompts at most once, before any work
+	// (ADR-0002) — only when a check needs root or `-a` makes apply
+	// certain. Anything else spawns the helper lazily at apply time.
+	ops := engine.SystemOps(ctx, groups, env)
+	system := elevate.Preflight(ops, apply, stdinIsTerminal(cmd.InOrStdin()))
+
+	defer system.Close()
+
+	env.System = system
 	outcomes := engine.Check(ctx, groups, env)
 
 	if engine.AllConform(outcomes) {

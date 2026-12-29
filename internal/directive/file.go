@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/fsops"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
@@ -38,8 +39,8 @@ type (
 		Rel string
 	}
 
-	// SystemTarget is an absolute path — system scope. Check and apply run
-	// locally until the elevation tickets route them through the helper.
+	// SystemTarget is an absolute path — system scope; check and apply run
+	// through the system helper.
 	SystemTarget struct {
 		// Path is the absolute managed path.
 		Path string
@@ -63,9 +64,12 @@ var (
 )
 
 // Check checks existence, byte-exact content and — when declared —
-// permissions at the managed path. System targets are checked locally
-// until the elevation tickets route them through the helper.
+// permissions at the managed path. System targets go through env.System.
 func (file *File) Check(env Env) Verdict {
+	if _, system := file.Target.(SystemTarget); system {
+		return verdictOf(env.System.Check(file.systemOp(env)))
+	}
+
 	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content, file.Mode))
 }
 
@@ -76,9 +80,35 @@ func (file *File) Describe(env Env) string {
 }
 
 // Apply atomically writes the managed file, creating missing parents.
+// System targets go through env.System.
 func (file *File) Apply(env Env) error {
+	if _, system := file.Target.(SystemTarget); system {
+		//nolint:wrapcheck // elevate errors already carry their context
+		return env.System.Apply(file.systemOp(env))
+	}
+
 	//nolint:wrapcheck // fsops errors already carry the target path
 	return fsops.ApplyTarget(file.Target.abs(env.Home), file.Content, file.Mode)
+}
+
+// SystemOps declares the system-scope operation for a system target —
+// none for user scope.
+func (file *File) SystemOps(env Env) []elevate.SysOp {
+	if _, system := file.Target.(SystemTarget); !system {
+		return nil
+	}
+
+	return []elevate.SysOp{file.systemOp(env)}
+}
+
+// systemOp builds the full-copy operation a system target becomes.
+func (file *File) systemOp(env Env) elevate.SysOp {
+	return elevate.SysOp{
+		Kind:    elevate.FullCopy,
+		Path:    file.Target.abs(env.Home),
+		Content: file.Content,
+		Mode:    file.Mode,
+	}
 }
 
 // verdictOf maps an fsops check result to the directive verdict.

@@ -3,6 +3,8 @@
 package e2e_test
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -26,8 +28,23 @@ func TestE2E(t *testing.T) {
 var _ = BeforeSuite(func() {
 	var err error
 
-	binPath, err = gexec.Build("github.com/willoma/keepakonf/cmd/keepakonf",
-		"-ldflags", "-X github.com/willoma/keepakonf/internal/version.Version="+e2eVersion)
+	// The binary under test is pure Go: os/user parses /etc/passwd and
+	// /etc/group directly instead of calling libc/NSS. The test binary
+	// itself keeps cgo for -race.
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "CGO_ENABLED=") {
+			env = append(env, entry)
+		}
+	}
+
+	env = append(env, "CGO_ENABLED=0")
+
+	binPath, err = gexec.BuildWithEnvironment(
+		"github.com/willoma/keepakonf/cmd/keepakonf",
+		env,
+		"-ldflags", "-X github.com/willoma/keepakonf/internal/version.Version="+e2eVersion,
+	)
 
 	Expect(err).NotTo(HaveOccurred())
 })

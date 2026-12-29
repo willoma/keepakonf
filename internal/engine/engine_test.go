@@ -11,6 +11,7 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
@@ -31,6 +32,7 @@ type stubKind struct {
 func (kind stubKind) Check(directive.Env) directive.Verdict { return kind.verdict }
 func (stubKind) Apply(directive.Env) error                  { return nil }
 func (kind stubKind) Describe(directive.Env) string         { return kind.label }
+func (stubKind) SystemOps(directive.Env) []elevate.SysOp    { return nil }
 
 // stubDirective builds a directive whose kind returns verdict.
 func stubDirective(label string, verdict directive.Verdict) *directive.Directive {

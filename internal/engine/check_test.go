@@ -9,6 +9,7 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
@@ -34,6 +35,8 @@ func (kind *probeKind) Apply(directive.Env) error {
 }
 
 func (kind *probeKind) Describe(directive.Env) string { return kind.label }
+
+func (kind *probeKind) SystemOps(directive.Env) []elevate.SysOp { return nil }
 
 // cond parses a `when` condition from its YAML text.
 func cond(text string) *when.Cond {

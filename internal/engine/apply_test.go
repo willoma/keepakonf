@@ -8,6 +8,7 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 )
 
@@ -40,6 +41,8 @@ func (kind *scriptedKind) Apply(directive.Env) error {
 }
 
 func (kind *scriptedKind) Describe(directive.Env) string { return kind.label }
+
+func (kind *scriptedKind) SystemOps(directive.Env) []elevate.SysOp { return nil }
 
 // scriptedGroup builds a group of scripted directives in order.
 func scriptedGroup(name string, kinds ...*scriptedKind) *config.Group {

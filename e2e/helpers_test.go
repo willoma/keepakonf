@@ -148,31 +148,35 @@ func fileGroup(path, content string) string {
 	return "- type: file\n  path: " + path + "\n  content: " + content
 }
 
-// A fake `sudo` — logs its argv, skips its own leading flags, execs the
-// rest. The helper ends up running unprivileged but through the real
-// protocol; %s becomes the argv log's path.
-//
-//nolint:unused // scaffolding for #82 via sudoOnlyDir
-const fakeSudoScript = `#!/bin/sh
+// A fake elevation front-end — logs its argv, skips its own leading
+// flags, execs the rest. The helper ends up running unprivileged but
+// through the real protocol; %s becomes the argv log's path.
+const fakeFrontendScript = `#!/bin/sh
 printf '%%s\n' "$@" >> "%s"
 while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
 exec "$@"
 `
 
-// sudoOnlyDir returns a tempdir usable as PATH holding only the fake
-// sudo; argv.log inside records invocations. Scaffolding for the
-// system-scope elevation ticket (#82), unused until it lands.
-//
-//nolint:unused // scaffolding for #82
-func sudoOnlyDir() string {
+// fakeFrontendDir returns a tempdir usable as PATH holding only a fake
+// front-end named tool; argv.log inside records invocations.
+func fakeFrontendDir(tool string) string {
 	GinkgoHelper()
 
 	dir := GinkgoT().TempDir()
 	log := filepath.Join(dir, "argv.log")
-	sudo := filepath.Join(dir, "sudo")
-	Expect(os.WriteFile(sudo, []byte(fmt.Sprintf(fakeSudoScript, log)), 0o600)).To(Succeed())
-
-	Expect(os.Chmod(sudo, 0o755)).To(Succeed())
+	Expect(os.WriteFile(
+		filepath.Join(dir, tool),
+		[]byte(fmt.Sprintf(fakeFrontendScript, log)),
+		0o755,
+	)).To(Succeed())
 
 	return dir
+}
+
+// sudoOnlyDir returns a tempdir usable as PATH holding only the fake
+// sudo; argv.log inside records invocations.
+func sudoOnlyDir() string {
+	GinkgoHelper()
+
+	return fakeFrontendDir("sudo")
 }
