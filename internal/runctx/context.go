@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/willoma/keepakonf/internal/elevate"
+	"github.com/willoma/keepakonf/internal/elevate/client"
 )
 
 // Context is the run context: the base context.Context's cancellation
@@ -25,7 +25,7 @@ type Context struct {
 	ctx     context.Context
 	Home    string
 	Confdir string
-	System  *elevate.System
+	System  *client.System
 	vars    map[string]string
 }
 
@@ -56,7 +56,7 @@ func New(ctx context.Context, interactive bool) *Context {
 		ctx:     ctx,
 		Home:    home,
 		Confdir: confdir(home),
-		System:  elevate.NewSystem(interactive),
+		System:  client.NewSystem(interactive),
 		vars:    gatherVars(procHostname, etcOSRelease, libOSRelease),
 	}
 }
@@ -69,7 +69,7 @@ func NewFrom(ctx context.Context, home, confdir, hostnamePath string, osReleaseP
 		ctx:     ctx,
 		Home:    home,
 		Confdir: confdir,
-		System:  elevate.NewSystem(false),
+		System:  client.NewSystem(false),
 		vars:    gatherVars(hostnamePath, osReleasePaths...),
 	}
 }
@@ -83,7 +83,7 @@ func WithVars(ctx context.Context, home, confdir string, vars map[string]string)
 		ctx:     ctx,
 		Home:    home,
 		Confdir: confdir,
-		System:  elevate.NewSystem(false),
+		System:  client.NewSystem(false),
 		vars:    maps.Clone(vars),
 	}
 }

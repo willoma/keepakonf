@@ -1,6 +1,7 @@
-package elevate_test
+package client_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -8,17 +9,34 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/elevate"
+	"github.com/willoma/keepakonf/internal/elevate/client"
 	"github.com/willoma/keepakonf/internal/fsops"
 )
 
 var _ = Describe("Executing system operations", func() {
+	It("reports cancellation without spawning a helper", func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		system := client.NewSystem(false)
+		defer system.Close()
+
+		Expect(system.Check(ctx, fullCopy(filepath.Join(GinkgoT().TempDir(), "missing")))).To(And(
+			HaveField("Status", Equal(fsops.Failed)),
+			HaveField("Summary", Equal("context canceled")),
+		))
+		Expect(system.Apply(ctx, fullCopy(filepath.Join(GinkgoT().TempDir(), "missing")), nil)).To(
+			MatchError(context.Canceled),
+		)
+	})
+
 	It("checks an unrestricted target locally while idle", func() {
 		missing := filepath.Join(GinkgoT().TempDir(), "missing")
-		system := elevate.NewSystem(false)
+		system := client.NewSystem(false)
 
 		defer system.Close()
 
-		Expect(system.Check(fullCopy(missing))).To(And(
+		Expect(system.Check(context.Background(), fullCopy(missing))).To(And(
 			HaveField("Status", Equal(fsops.Drifted)),
 			HaveField("Summary", Equal("missing")),
 		))
@@ -39,12 +57,12 @@ var _ = Describe("Executing system operations", func() {
 			Expect(os.Chmod(path, 0o000)).To(Succeed())
 
 			operation := fullCopy(path)
-			system := elevate.NewSystem(false)
-			system.Preflight([]elevate.SysOp{operation}, false)
+			system := client.NewSystem(false)
+			system.Preflight(context.Background(), []elevate.SysOp{operation}, false)
 
 			defer system.Close()
 
-			Expect(system.Check(operation)).To(And(
+			Expect(system.Check(context.Background(), operation)).To(And(
 				HaveField("Status", Equal(fsops.Failed)),
 				HaveField("Summary", And(
 					ContainSubstring("elevation unavailable"),
@@ -55,11 +73,11 @@ var _ = Describe("Executing system operations", func() {
 
 		It("reports an apply as not applied", func() {
 			op := fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"))
-			system := elevate.NewSystem(false)
+			system := client.NewSystem(false)
 
 			defer system.Close()
 
-			Expect(system.Apply(op)).To(MatchError(And(
+			Expect(system.Apply(context.Background(), op, nil)).To(MatchError(And(
 				ContainSubstring("not applied: elevation unavailable"),
 				ContainSubstring("sudo keepakonf"),
 			)))

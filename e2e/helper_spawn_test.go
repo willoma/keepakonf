@@ -1,6 +1,7 @@
 package e2e_test
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,7 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/elevate"
-	"github.com/willoma/keepakonf/internal/fsops"
+	"github.com/willoma/keepakonf/internal/elevate/client"
 )
 
 var _ = Describe("Spawning the system helper", func() {
@@ -17,28 +18,28 @@ var _ = Describe("Spawning the system helper", func() {
 		target := filepath.Join(GinkgoT().TempDir(), "nested", "motd")
 		operation := fullCopy(target, "v", new(fs.FileMode(0o644)))
 
-		helper, err := elevate.SpawnWith(
-			binPath, elevate.Elevation{Kind: elevate.ElevationDirect}, false,
+		helper, err := client.SpawnWith(
+			context.Background(), binPath, client.Elevation{Kind: client.ElevationDirect}, false,
 		)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(helper.Close)
 
-		verdict, err := helper.Check(operation)
+		verdict, err := helper.Check(context.Background(), operation, nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(verdict).To(HaveField("Status", Equal(fsops.Drifted)))
+		Expect(verdict).To(HaveField("Status", Equal(elevate.VerdictDrifted)))
 
-		applyErr, err := helper.Apply(operation)
+		applyErr, err := helper.Apply(context.Background(), operation, nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(applyErr).To(BeEmpty())
 
-		verdict, err = helper.Check(operation)
+		verdict, err = helper.Check(context.Background(), operation, nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(verdict).To(HaveField("Status", Equal(fsops.Conforms)))
+		Expect(verdict).To(HaveField("Status", Equal(elevate.VerdictConforms)))
 	})
 
 	It("fails to spawn when elevation is unavailable", func() {
-		_, err := elevate.SpawnWith(
-			binPath, elevate.Elevation{Kind: elevate.ElevationUnavailable}, false,
+		_, err := client.SpawnWith(
+			context.Background(), binPath, client.Elevation{Kind: client.ElevationUnavailable}, false,
 		)
 		Expect(err).To(MatchError(ContainSubstring("no elevation front-end on PATH")))
 	})
@@ -47,9 +48,9 @@ var _ = Describe("Spawning the system helper", func() {
 		fakes := sudoOnlyDir()
 		GinkgoT().Setenv("PATH", fakes)
 
-		helper, err := elevate.SpawnWith(
-			binPath,
-			elevate.Elevation{Kind: elevate.ElevationVia, Frontend: elevate.Sudo},
+		helper, err := client.SpawnWith(
+			context.Background(), binPath,
+			client.Elevation{Kind: client.ElevationVia, Frontend: client.Sudo},
 			false,
 		)
 		Expect(err).NotTo(HaveOccurred())
@@ -57,9 +58,9 @@ var _ = Describe("Spawning the system helper", func() {
 
 		operation := fullCopy(filepath.Join(GinkgoT().TempDir(), "x"), "v", nil)
 
-		verdict, err := helper.Check(operation)
+		verdict, err := helper.Check(context.Background(), operation, nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(verdict).To(HaveField("Status", Equal(fsops.Drifted)))
+		Expect(verdict).To(HaveField("Status", Equal(elevate.VerdictDrifted)))
 
 		Expect(os.ReadFile(filepath.Join(fakes, "argv.log"))).To(
 			Equal([]byte("-n\n" + binPath + "\n" + elevate.HelperArg + "\n")),
@@ -70,9 +71,9 @@ var _ = Describe("Spawning the system helper", func() {
 		fakes := sudoOnlyDir()
 		GinkgoT().Setenv("PATH", fakes)
 
-		helper, err := elevate.SpawnWith(
-			binPath,
-			elevate.Elevation{Kind: elevate.ElevationVia, Frontend: elevate.Sudo},
+		helper, err := client.SpawnWith(
+			context.Background(), binPath,
+			client.Elevation{Kind: client.ElevationVia, Frontend: client.Sudo},
 			true,
 		)
 		Expect(err).NotTo(HaveOccurred())
@@ -90,9 +91,9 @@ var _ = Describe("Spawning the system helper", func() {
 		sysroot := GinkgoT().TempDir()
 		GinkgoT().Setenv("KEEPAKONF_SYSROOT", sysroot)
 
-		helper, err := elevate.SpawnWith(
-			binPath,
-			elevate.Elevation{Kind: elevate.ElevationVia, Frontend: elevate.Pkexec},
+		helper, err := client.SpawnWith(
+			context.Background(), binPath,
+			client.Elevation{Kind: client.ElevationVia, Frontend: client.Pkexec},
 			false,
 		)
 		Expect(err).NotTo(HaveOccurred())
@@ -104,13 +105,27 @@ var _ = Describe("Spawning the system helper", func() {
 
 		operation := fullCopy(filepath.Join(GinkgoT().TempDir(), "x"), "v", nil)
 
-		verdict, err := helper.Check(operation)
+		verdict, err := helper.Check(context.Background(), operation, nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(verdict).To(HaveField("Status", Equal(fsops.Drifted)))
+		Expect(verdict).To(HaveField("Status", Equal(elevate.VerdictDrifted)))
 
 		Expect(os.ReadFile(filepath.Join(fakes, "argv.log"))).To(
 			Equal([]byte("--disable-internal-agent\n" + binPath + "\n" + elevate.HelperArg + "\n")),
 		)
+	})
+
+	It("returns context cancellation without contacting the helper", func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		helper, err := client.SpawnWith(
+			context.Background(), binPath, client.Elevation{Kind: client.ElevationDirect}, false,
+		)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(helper.Close)
+
+		_, err = helper.Check(ctx, fullCopy("/whatever", "", nil), nil)
+		Expect(err).To(MatchError(context.Canceled))
 	})
 
 	It("surfaces a front-end failure as a clean error", func() {
@@ -120,15 +135,15 @@ var _ = Describe("Spawning the system helper", func() {
 		)).To(Succeed())
 		GinkgoT().Setenv("PATH", fakes)
 
-		helper, err := elevate.SpawnWith(
-			binPath,
-			elevate.Elevation{Kind: elevate.ElevationVia, Frontend: elevate.Sudo},
+		helper, err := client.SpawnWith(
+			context.Background(), binPath,
+			client.Elevation{Kind: client.ElevationVia, Frontend: client.Sudo},
 			false,
 		)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(helper.Close)
 
-		_, err = helper.Check(fullCopy("/whatever", "", nil))
+		_, err = helper.Check(context.Background(), fullCopy("/whatever", "", nil), nil)
 		Expect(err).To(HaveOccurred())
 	})
 })

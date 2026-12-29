@@ -15,6 +15,10 @@ import (
 // Sibling groups still apply. Mutated directives are re-checked.
 func Apply(groups []*config.Group, ctx *runctx.Context, outcomes []GroupOutcome) {
 	for index, group := range groups {
+		if ctx.Err() != nil {
+			return
+		}
+
 		applyGroup(group, ctx, &outcomes[index])
 	}
 }

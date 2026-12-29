@@ -1,4 +1,4 @@
-package elevate
+package server
 
 import (
 	"fmt"

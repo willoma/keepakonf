@@ -1,4 +1,4 @@
-package elevate_test
+package client_test
 
 import (
 	"os"
@@ -8,6 +8,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/elevate"
+	"github.com/willoma/keepakonf/internal/elevate/client"
 )
 
 // fullCopy builds a full-copy op writing "x" at path.
@@ -21,16 +22,16 @@ func fullCopy(path string) elevate.SysOp {
 
 var _ = Describe("Preflighting system operations", func() {
 	It("never needs elevation without ops", func() {
-		Expect(elevate.NeedFor(nil, false)).To(Equal(elevate.NeedNone))
-		Expect(elevate.NeedFor(nil, true)).To(Equal(elevate.NeedNone))
+		Expect(client.NeedFor(nil, false)).To(Equal(client.NeedNone))
+		Expect(client.NeedFor(nil, true)).To(Equal(client.NeedNone))
 	})
 
 	Context("when the target is missing", func() {
 		It("needs elevation only when the run applies", func() {
 			ops := []elevate.SysOp{fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"))}
 
-			Expect(elevate.NeedFor(ops, false)).To(Equal(elevate.NeedNone))
-			Expect(elevate.NeedFor(ops, true)).To(Equal(elevate.NeedApply))
+			Expect(client.NeedFor(ops, false)).To(Equal(client.NeedNone))
+			Expect(client.NeedFor(ops, true)).To(Equal(client.NeedApply))
 		})
 	})
 
@@ -41,8 +42,8 @@ var _ = Describe("Preflighting system operations", func() {
 
 			ops := []elevate.SysOp{fullCopy(path)}
 
-			Expect(elevate.NeedFor(ops, false)).To(Equal(elevate.NeedNone))
-			Expect(elevate.NeedFor(ops, true)).To(Equal(elevate.NeedApply))
+			Expect(client.NeedFor(ops, false)).To(Equal(client.NeedNone))
+			Expect(client.NeedFor(ops, true)).To(Equal(client.NeedApply))
 		})
 	})
 
@@ -60,8 +61,8 @@ var _ = Describe("Preflighting system operations", func() {
 
 			ops := []elevate.SysOp{fullCopy(path)}
 
-			Expect(elevate.NeedFor(ops, false)).To(Equal(elevate.NeedCheck))
-			Expect(elevate.NeedFor(ops, true)).To(Equal(elevate.NeedCheck))
+			Expect(client.NeedFor(ops, false)).To(Equal(client.NeedCheck))
+			Expect(client.NeedFor(ops, true)).To(Equal(client.NeedCheck))
 		})
 	})
 

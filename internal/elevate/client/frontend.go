@@ -1,6 +1,7 @@
-package elevate
+package client
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -53,9 +54,9 @@ func (frontend Frontend) Program() string {
 		return "doas"
 	case Run0:
 		return "run0"
-	default:
-		return ""
 	}
+
+	panic(fmt.Sprintf("elevate: unknown front-end %d", frontend))
 }
 
 // failFastArgs returns the flags making the front-end fail fast instead
@@ -69,9 +70,9 @@ func (frontend Frontend) failFastArgs() []string {
 		return []string{"-n"}
 	case Run0:
 		return []string{"--no-ask-password"}
-	default:
-		return nil
 	}
+
+	panic(fmt.Sprintf("elevate: unknown front-end %d", frontend))
 }
 
 // FirstOnPath returns the first front-end on PATH, in probe order — the

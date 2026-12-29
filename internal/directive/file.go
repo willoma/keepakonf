@@ -67,7 +67,7 @@ var (
 // permissions at the managed path. System targets go through ctx.System.
 func (file *File) Check(ctx *runctx.Context) Verdict {
 	if _, system := file.Target.(SystemTarget); system {
-		return verdictOf(ctx.System.Check(file.systemOp(ctx)))
+		return verdictOf(ctx.System.Check(ctx, file.systemOp(ctx)))
 	}
 
 	return verdictOf(fsops.CheckTarget(file.Target.abs(ctx.Home), file.Content, file.Mode))
@@ -84,7 +84,7 @@ func (file *File) Describe(ctx *runctx.Context) string {
 func (file *File) Apply(ctx *runctx.Context) error {
 	if _, system := file.Target.(SystemTarget); system {
 		//nolint:wrapcheck // elevate errors already carry their context
-		return ctx.System.Apply(file.systemOp(ctx))
+		return ctx.System.Apply(ctx, file.systemOp(ctx), nil)
 	}
 
 	//nolint:wrapcheck // fsops errors already carry the target path

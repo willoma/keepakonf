@@ -94,11 +94,16 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	// (ADR-0002) — only when a check needs root or `-a` makes apply
 	// certain. Anything else spawns the helper lazily at apply time.
 	ops := engine.SystemOps(ctx, groups)
-	ctx.System.Preflight(ops, apply)
+	ctx.System.Preflight(ctx, ops, apply)
 
 	defer ctx.System.Close()
 
 	outcomes := engine.Check(ctx, groups)
+
+	if err := ctx.Err(); err != nil {
+		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
+		return err
+	}
 
 	if engine.AllConform(outcomes) {
 		reportConformance(cmd, outcomes, verbosity)
@@ -118,6 +123,12 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	engine.Apply(groups, ctx, outcomes)
+
+	if err := ctx.Err(); err != nil {
+		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
+		return err
+	}
+
 	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes, verbosity)
 
 	if engine.AllConform(outcomes) {

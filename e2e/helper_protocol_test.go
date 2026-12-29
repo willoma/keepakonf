@@ -1,134 +1,15 @@
 package e2e_test
 
 import (
-	"bufio"
-	"encoding/json"
-	"errors"
-	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"sync"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/willoma/keepakonf/internal/elevate"
-	"github.com/willoma/keepakonf/internal/fsops"
 )
-
-// helperSession is a running `keepakonf --system-helper` process driven
-// over its stdio pipes.
-type helperSession struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout *bufio.Reader
-	once   sync.Once
-}
-
-// startHelper spawns the binary in helper mode and registers its cleanup.
-func startHelper() *helperSession {
-	GinkgoHelper()
-
-	cmd := exec.Command(binPath, elevate.HelperArg)
-
-	stdin, err := cmd.StdinPipe()
-	Expect(err).NotTo(HaveOccurred())
-
-	stdout, err := cmd.StdoutPipe()
-	Expect(err).NotTo(HaveOccurred())
-
-	cmd.Stderr = GinkgoWriter
-
-	Expect(cmd.Start()).To(Succeed())
-
-	session := &helperSession{cmd: cmd, stdin: stdin, stdout: bufio.NewReader(stdout)}
-	DeferCleanup(session.kill)
-
-	return session
-}
-
-// send writes one request line.
-func (session *helperSession) send(request elevate.Request) {
-	GinkgoHelper()
-
-	data, err := json.Marshal(request)
-	Expect(err).NotTo(HaveOccurred())
-
-	_, err = session.stdin.Write(append(data, '\n'))
-	Expect(err).NotTo(HaveOccurred())
-}
-
-// sendRaw writes one raw line.
-func (session *helperSession) sendRaw(line string) {
-	GinkgoHelper()
-
-	_, err := session.stdin.Write([]byte(line + "\n"))
-	Expect(err).NotTo(HaveOccurred())
-}
-
-// receive reads and decodes one reply line.
-func (session *helperSession) receive() elevate.Reply {
-	GinkgoHelper()
-
-	line, err := session.stdout.ReadString('\n')
-	Expect(err).NotTo(HaveOccurred())
-
-	var reply elevate.Reply
-
-	Expect(json.Unmarshal([]byte(line), &reply)).To(Succeed())
-
-	return reply
-}
-
-// finish closes stdin, waits for the helper to exit and returns its exit
-// code.
-func (session *helperSession) finish() int {
-	GinkgoHelper()
-
-	code := -1
-
-	session.once.Do(func() {
-		Expect(session.stdin.Close()).To(Succeed())
-
-		err := session.cmd.Wait()
-
-		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-			code = exitErr.ExitCode()
-
-			return
-		}
-
-		Expect(err).NotTo(HaveOccurred())
-
-		code = 0
-	})
-
-	return code
-}
-
-// kill closes stdin and kills the helper — cleanup for a failed spec.
-func (session *helperSession) kill() {
-	session.once.Do(func() {
-		//nolint:errcheck // best-effort cleanup of a failed helper
-		_ = session.stdin.Close()
-		//nolint:errcheck // best-effort cleanup of a failed helper
-		_ = session.cmd.Process.Kill()
-		//nolint:errcheck // best-effort cleanup of a failed helper
-		_ = session.cmd.Wait()
-	})
-}
-
-// fullCopy builds a full-copy op writing content at path.
-func fullCopy(path, content string, mode *fs.FileMode) elevate.SysOp {
-	return elevate.SysOp{
-		Kind:    elevate.FullCopy,
-		Path:    path,
-		Content: []byte(content),
-		Mode:    mode,
-	}
-}
 
 var _ = Describe("Serving the system helper protocol", func() {
 	It("checks, applies and re-checks a full copy", func() {
@@ -136,28 +17,30 @@ var _ = Describe("Serving the system helper protocol", func() {
 		operation := fullCopy(target, "hello system", new(fs.FileMode(0o644)))
 		helper := startHelper()
 
-		helper.send(elevate.Request{Kind: elevate.CheckRequest, Op: operation})
+		helper.send(elevate.Message{Kind: elevate.CheckKind, ID: 1, Op: &operation})
 		Expect(helper.receive()).To(And(
-			HaveField("Kind", Equal(elevate.VerdictReply)),
-			HaveField("Verdict.Status", Equal(fsops.Drifted)),
+			HaveField("Kind", Equal(elevate.VerdictKind)),
+			HaveField("ID", Equal(uint64(1))),
+			HaveField("Verdict.Status", Equal(elevate.VerdictDrifted)),
 			HaveField("Verdict.Summary", Equal("missing")),
 		))
 
-		helper.send(elevate.Request{Kind: elevate.ApplyRequest, Op: operation})
+		helper.send(elevate.Message{Kind: elevate.ApplyKind, ID: 2, Op: &operation})
 		Expect(helper.receive()).To(And(
-			HaveField("Kind", Equal(elevate.AppliedReply)),
+			HaveField("Kind", Equal(elevate.AppliedKind)),
+			HaveField("ID", Equal(uint64(2))),
 			HaveField("Error", BeEmpty()),
 		))
 		Expect(os.ReadFile(target)).To(Equal([]byte("hello system")))
 
-		helper.send(elevate.Request{Kind: elevate.CheckRequest, Op: operation})
-		Expect(helper.receive()).To(HaveField("Verdict.Status", Equal(fsops.Conforms)))
+		helper.send(elevate.Message{Kind: elevate.CheckKind, ID: 3, Op: &operation})
+		Expect(helper.receive()).To(HaveField("Verdict.Status", Equal(elevate.VerdictConforms)))
 
 		modeDrift := operation
 		modeDrift.Mode = new(fs.FileMode(0o600))
-		helper.send(elevate.Request{Kind: elevate.CheckRequest, Op: modeDrift})
+		helper.send(elevate.Message{Kind: elevate.CheckKind, ID: 4, Op: &modeDrift})
 		Expect(helper.receive()).To(And(
-			HaveField("Verdict.Status", Equal(fsops.Drifted)),
+			HaveField("Verdict.Status", Equal(elevate.VerdictDrifted)),
 			HaveField("Verdict.Summary", ContainSubstring("mode")),
 		))
 
@@ -170,17 +53,22 @@ var _ = Describe("Serving the system helper protocol", func() {
 
 		helper := startHelper()
 
-		helper.send(elevate.Request{Kind: elevate.ApplyRequest, Op: fullCopy(blocked, "x", nil)})
+		helper.send(elevate.Message{
+			Kind: elevate.ApplyKind,
+			ID:   1,
+			Op:   new(fullCopy(blocked, "x", nil)),
+		})
 		Expect(helper.receive()).To(And(
-			HaveField("Kind", Equal(elevate.AppliedReply)),
+			HaveField("Kind", Equal(elevate.AppliedKind)),
 			HaveField("Error", ContainSubstring("cannot write")),
 		))
 
-		helper.send(elevate.Request{
-			Kind: elevate.CheckRequest,
-			Op:   fullCopy(filepath.Join(GinkgoT().TempDir(), "free"), "x", nil),
+		helper.send(elevate.Message{
+			Kind: elevate.CheckKind,
+			ID:   2,
+			Op:   new(fullCopy(filepath.Join(GinkgoT().TempDir(), "free"), "x", nil)),
 		})
-		Expect(helper.receive()).To(HaveField("Kind", Equal(elevate.VerdictReply)))
+		Expect(helper.receive()).To(HaveField("Kind", Equal(elevate.VerdictKind)))
 
 		Expect(helper.finish()).To(BeZero())
 	})
@@ -188,19 +76,28 @@ var _ = Describe("Serving the system helper protocol", func() {
 	It("reports a bad request as a reply and keeps serving", func() {
 		helper := startHelper()
 
-		helper.sendRaw("{not json")
+		helper.send(elevate.Message{Kind: "bogus", ID: 5})
 		Expect(helper.receive()).To(And(
-			HaveField("Kind", Equal(elevate.BadRequestReply)),
-			HaveField("Message", Not(BeEmpty())),
+			HaveField("Kind", Equal(elevate.BadRequestKind)),
+			HaveField("ID", Equal(uint64(5))),
+			HaveField("Error", Not(BeEmpty())),
 		))
 
-		helper.send(elevate.Request{
-			Kind: elevate.CheckRequest,
-			Op:   fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"), "x", nil),
+		helper.send(elevate.Message{
+			Kind: elevate.CheckKind,
+			ID:   6,
+			Op:   new(fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"), "x", nil)),
 		})
-		Expect(helper.receive()).To(HaveField("Kind", Equal(elevate.VerdictReply)))
+		Expect(helper.receive()).To(HaveField("Kind", Equal(elevate.VerdictKind)))
 
 		Expect(helper.finish()).To(BeZero())
+	})
+
+	It("exits 2 on a malformed stream", func() {
+		helper := startHelper()
+
+		helper.sendRaw([]byte("{not gob"))
+		Expect(helper.finish()).To(Equal(2))
 	})
 
 	It("installs the policy under the sysroot on request", func() {
@@ -209,9 +106,9 @@ var _ = Describe("Serving the system helper protocol", func() {
 
 		helper := startHelper()
 
-		helper.send(elevate.Request{Kind: elevate.InstallPolicyRequest})
+		helper.send(elevate.Message{Kind: elevate.InstallPolicyKind, ID: 1})
 		Expect(helper.receive()).To(And(
-			HaveField("Kind", Equal(elevate.AppliedReply)),
+			HaveField("Kind", Equal(elevate.AppliedKind)),
 			HaveField("Error", BeEmpty()),
 		))
 
@@ -230,17 +127,18 @@ var _ = Describe("Serving the system helper protocol", func() {
 
 		helper := startHelper()
 
-		helper.send(elevate.Request{Kind: elevate.InstallPolicyRequest})
+		helper.send(elevate.Message{Kind: elevate.InstallPolicyKind, ID: 1})
 		Expect(helper.receive()).To(And(
-			HaveField("Kind", Equal(elevate.AppliedReply)),
+			HaveField("Kind", Equal(elevate.AppliedKind)),
 			HaveField("Error", ContainSubstring("cannot create")),
 		))
 
-		helper.send(elevate.Request{
-			Kind: elevate.CheckRequest,
-			Op:   fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"), "x", nil),
+		helper.send(elevate.Message{
+			Kind: elevate.CheckKind,
+			ID:   2,
+			Op:   new(fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"), "x", nil)),
 		})
-		Expect(helper.receive()).To(HaveField("Kind", Equal(elevate.VerdictReply)))
+		Expect(helper.receive()).To(HaveField("Kind", Equal(elevate.VerdictKind)))
 
 		Expect(helper.finish()).To(BeZero())
 	})
