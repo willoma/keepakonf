@@ -12,8 +12,6 @@ import (
 
 // Config is the resolved configuration: the groups in run order.
 type Config struct {
-	// Dir is the config directory everything was loaded from.
-	Dir string
 	// Groups in run order (`depends` topological, alphabetical tiebreak).
 	Groups []*Group
 }
@@ -42,7 +40,7 @@ func LoadFrom(ctx *runctx.Context, warnw io.Writer) (*Config, error) {
 		return nil, err
 	}
 
-	groups, err := scan(ctx, global)
+	groups, err := scan(ctx, global, warnw)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +61,7 @@ func LoadFrom(ctx *runctx.Context, warnw io.Writer) (*Config, error) {
 		byName[group.Name] = group
 	}
 
-	cfg := &Config{Dir: dir, Groups: make([]*Group, 0, len(groups))}
+	cfg := &Config{Groups: make([]*Group, 0, len(groups))}
 	for _, name := range order {
 		cfg.Groups = append(cfg.Groups, byName[name])
 	}

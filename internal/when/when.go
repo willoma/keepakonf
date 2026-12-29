@@ -5,7 +5,6 @@ package when
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -36,33 +35,63 @@ var (
 	errWhenShape       = errors.New("'when' must be a map or a list of maps")
 	errWhenAlternative = errors.New("'when' alternatives must be maps")
 	errWhenKey         = errors.New("'when' keys must be context var names")
-	errWhenUnknownVar  = errors.New("unknown context var")
 	errWhenValueShape  = errors.New("must be a string or a list of strings")
 	errWhenValueString = errors.New("must be strings")
 )
 
-// Parse parses a `when` value node — a map, or a list of maps. Callers
-// skip absent `when` nodes (Kind 0) before parsing. Errors are plain
-// messages; the caller attaches its location context.
-func Parse(raw *yaml.Node) (*Cond, error) {
-	if raw == nil {
-		return nil, errWhenShape
-	}
+// Parse parses a `when` value node — a map, or a list of maps — and
+// checks its var names against ctx. Unknown names are kept and reported
+// as warnings: their clauses never match. Callers skip absent `when`
+// nodes (Kind 0) before parsing. Errors are plain messages; the caller
+// attaches its location context.
+func Parse(ctx *runctx.Context, raw *yaml.Node) (*Cond, []string, error) {
+	var cond *Cond
 
-	if raw.Kind == yaml.MappingNode {
+	switch raw.Kind {
+	case yaml.MappingNode:
 		alt, err := parseAlternative(raw)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		return &Cond{alternatives: []alternative{alt}}, nil
+		cond = &Cond{alternatives: []alternative{alt}}
+	case yaml.SequenceNode:
+		parsed, err := parseAlternatives(raw)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		cond = parsed
+	case yaml.DocumentNode, yaml.ScalarNode, yaml.AliasNode, yaml.StreamNode:
+		return nil, nil, errWhenShape
 	}
 
-	if raw.Kind == yaml.SequenceNode {
-		return parseAlternatives(raw)
+	return cond, unknownVarWarnings(ctx, cond), nil
+}
+
+// unknownVarWarnings lists the condition's var names unknown to ctx,
+// once each, in condition order.
+func unknownVarWarnings(ctx *runctx.Context, cond *Cond) []string {
+	var warnings []string
+
+	seen := map[string]bool{}
+
+	for _, alt := range cond.alternatives {
+		for _, part := range alt {
+			if seen[part.name] {
+				continue
+			}
+
+			seen[part.name] = true
+
+			if _, ok := ctx.Var(part.name); !ok {
+				warnings = append(warnings,
+					fmt.Sprintf("unknown context var '%s' in 'when'", part.name))
+			}
+		}
 	}
 
-	return nil, errWhenShape
+	return warnings
 }
 
 // parseAlternatives parses a list of alternatives — any may hold.
@@ -105,10 +134,6 @@ func parseAlternative(raw *yaml.Node) (alternative, error) {
 func parseClause(key, value *yaml.Node) (clause, error) {
 	if key.Kind != yaml.ScalarNode || key.Tag != "!!str" {
 		return clause{}, errWhenKey
-	}
-
-	if !slices.Contains(runctx.Names(), key.Value) {
-		return clause{}, fmt.Errorf("%w '%s' in 'when'", errWhenUnknownVar, key.Value)
 	}
 
 	accepted, err := parseValues(key.Value, value)

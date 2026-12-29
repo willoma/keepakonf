@@ -91,9 +91,10 @@ Matched groups pull in their [`depends`](groups.md) chains transitively.
 
 ## Subcommands
 
-- `keepakonf context` — print the five injected
-  [context vars](conditions.md) (`hostname`, `distrib`, `family`, `codename`,
-  `confdir`) and exit 0. This is what `when` conditions test.
+- `keepakonf context` — print the injected
+  [context vars](conditions.md) (`hostname`, `os`, `arch`, `distrib`, `family`,
+  `version`, `codename`) and the config directory's path, then exit 0. The
+  seven vars are what `when` conditions test.
 - `keepakonf passwordless [enable|disable]` — manage the
   [passwordless grant](#passwordless-elevation); bare `passwordless`
   reports status (0 installed, 1 not, 2 error).

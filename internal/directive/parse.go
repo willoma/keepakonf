@@ -12,17 +12,17 @@ var (
 	errPathEmpty            = errors.New("'path' must not be empty")
 )
 
-// cleanRelative resolves `.` and `..` components of a home-relative
-// path. Escaping home or ending empty is an error.
-func cleanRelative(rel string) (string, error) {
+// cleanPath resolves `.` and `..` components of a slash-separated path.
+// Climbing past the start returns escapes; ending empty returns empty.
+func cleanPath(raw string, escapes, empty error) (string, error) {
 	var parts []string
 
-	for part := range strings.SplitSeq(rel, "/") {
+	for part := range strings.SplitSeq(raw, "/") {
 		switch part {
 		case "", ".":
 		case "..":
 			if len(parts) == 0 {
-				return "", errPathEscapesHome
+				return "", escapes
 			}
 
 			parts = parts[:len(parts)-1]
@@ -32,7 +32,7 @@ func cleanRelative(rel string) (string, error) {
 	}
 
 	if len(parts) == 0 {
-		return "", errPathEmpty
+		return "", empty
 	}
 
 	return strings.Join(parts, "/"), nil

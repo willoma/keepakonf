@@ -44,7 +44,7 @@ func decodeDocument(path string) (*yaml.Node, error) {
 }
 
 func isNull(n *yaml.Node) bool {
-	return n == nil || n.Kind == 0 || n.Tag == "!!null"
+	return n.Kind == 0 || n.Tag == "!!null"
 }
 
 // yamlError translates a yaml loading failure into a config error —

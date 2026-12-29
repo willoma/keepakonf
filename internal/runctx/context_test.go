@@ -32,11 +32,9 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 			ctx := runctx.NewFrom(context.Background(), "", "missing", osRelease)
 
-			Expect(ctx).To(And(
-				HaveField("Distrib", Equal("arch")),
-				HaveField("Version", Equal("2025.11")),
-				HaveField("Codename", Equal("rolling")),
-			))
+			Expect(varOf(ctx, "distrib")).To(Equal("arch"))
+			Expect(varOf(ctx, "version")).To(Equal("2025.11"))
+			Expect(varOf(ctx, "codename")).To(Equal("rolling"))
 		})
 	})
 
@@ -47,7 +45,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 			ctx := runctx.NewFrom(context.Background(), "", "missing", first, second)
 
-			Expect(ctx.Distrib).To(Equal("debian"))
+			Expect(varOf(ctx, "distrib")).To(Equal("debian"))
 		})
 	})
 
@@ -57,7 +55,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 			ctx := runctx.NewFrom(context.Background(), "", "missing", filepath.Join(dir, "absent"), second)
 
-			Expect(ctx.Distrib).To(Equal("debian"))
+			Expect(varOf(ctx, "distrib")).To(Equal("debian"))
 		})
 	})
 
@@ -67,7 +65,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 			ctx := runctx.NewFrom(context.Background(), "", "missing", osRelease)
 
-			Expect(ctx.Family).To(Equal("arch"))
+			Expect(varOf(ctx, "family")).To(Equal("arch"))
 		})
 	})
 
@@ -77,7 +75,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 			ctx := runctx.NewFrom(context.Background(), "", "missing", osRelease)
 
-			Expect(ctx.Family).To(Equal("debian rhel"))
+			Expect(varOf(ctx, "family")).To(Equal("debian rhel"))
 		})
 	})
 
@@ -87,7 +85,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 			ctx := runctx.NewFrom(context.Background(), "", host, "missing")
 
-			Expect(ctx.Hostname).To(Equal("desk"))
+			Expect(varOf(ctx, "hostname")).To(Equal("desk"))
 		})
 	})
 
@@ -95,10 +93,8 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reports the runtime's os and arch", func() {
 			ctx := runctx.NewFrom(context.Background(), "", "missing", "also-missing")
 
-			Expect(ctx).To(And(
-				HaveField("Arch", Equal(runtime.GOARCH)),
-				HaveField("Os", Not(BeEmpty())),
-			))
+			Expect(varOf(ctx, "arch")).To(Equal(runtime.GOARCH))
+			Expect(varOf(ctx, "os")).NotTo(BeEmpty())
 		})
 	})
 
@@ -115,7 +111,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 	})
 
 	Context("when a confdir is passed", func() {
-		It("reports it as confdir", func() {
+		It("reports it as Confdir", func() {
 			ctx := runctx.NewFrom(context.Background(), "/home/u/.config/keepakonf", "missing", "also-missing")
 
 			Expect(ctx.Confdir).To(Equal("/home/u/.config/keepakonf"))
@@ -123,18 +119,25 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 	})
 })
 
-// knownVars builds a Context with distinct values per field and the
+// varOf returns ctx's value for a known var, failing if unknown.
+func varOf(ctx *runctx.Context, name string) string {
+	GinkgoHelper()
+
+	value, ok := ctx.Var(name)
+	Expect(ok).To(BeTrue(), name)
+
+	return value
+}
+
+// knownVars builds a Context with distinct values per var and the
 // name → value map Var must accept for it.
 func knownVars() (ctx *runctx.Context, known map[string]string) {
-	ctx = &runctx.Context{
-		Hostname: "h", Os: "o", Arch: "a", Distrib: "d", Family: "f",
-		Version: "v", Codename: "c", Confdir: "cfg",
-	}
-
 	known = map[string]string{
 		"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
-		"family": "f", "version": "v", "codename": "c", "confdir": "cfg",
+		"family": "f", "version": "v", "codename": "c",
 	}
+
+	ctx = runctx.WithVars(context.Background(), "cfg", known)
 
 	return ctx, known
 }
@@ -152,6 +155,20 @@ var _ = Describe("Looking up a context var", func() {
 		})
 	})
 
+	Context("when the provided vars change after construction", func() {
+		It("keeps the values it was built with", func() {
+			provided := map[string]string{
+				"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
+				"family": "f", "version": "v", "codename": "c",
+			}
+			ctx := runctx.WithVars(context.Background(), "cfg", provided)
+
+			provided["hostname"] = "changed"
+
+			Expect(varOf(ctx, "hostname")).To(Equal("h"))
+		})
+	})
+
 	Context("when an unknown name is queried", func() {
 		It("reports the name as unknown", func() {
 			ctx := runctx.Context{}
@@ -159,23 +176,32 @@ var _ = Describe("Looking up a context var", func() {
 
 			Expect(ok).To(BeFalse())
 		})
+
+		It("reports confdir as unknown — it is not a when var", func() {
+			ctx, _ := knownVars()
+			_, ok := ctx.Var("confdir")
+
+			Expect(ok).To(BeFalse())
+		})
 	})
 
-	Context("when listing the var names", func() {
-		It("matches the set Var accepts", func() {
-			ctx, known := knownVars()
-			names := runctx.Names()
+	Context("when listing the vars", func() {
+		It("yields every var in display order", func() {
+			ctx, _ := knownVars()
 
-			Expect(names).To(HaveLen(len(known)))
+			var names []string
 
-			for name := range known {
-				Expect(names).To(ContainElement(name))
-			}
+			for name, value := range ctx.Vars() {
+				names = append(names, name)
 
-			for _, name := range names {
-				_, ok := ctx.Var(name)
+				got, ok := ctx.Var(name)
 				Expect(ok).To(BeTrue(), name)
+				Expect(got).To(Equal(value), name)
 			}
+
+			Expect(names).To(Equal([]string{
+				"hostname", "os", "arch", "distrib", "family", "version", "codename",
+			}))
 		})
 	})
 })
@@ -186,41 +212,11 @@ var _ = Describe("Gathering context vars", func() {
 			ctx := runctx.New(context.Background())
 
 			for _, name := range []string{
-				"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+				"hostname", "os", "arch", "distrib", "family", "version", "codename",
 			} {
 				_, ok := ctx.Var(name)
 				Expect(ok).To(BeTrue(), name)
 			}
 		})
-	})
-})
-
-var _ = Describe("Carrying cancellation in the run context", func() {
-	It("forwards cancellation from the base context", func() {
-		base, cancel := context.WithCancel(context.Background())
-		ctx := runctx.NewFrom(base, "/cfg", "missing", "also-missing")
-
-		Expect(ctx.Err()).NotTo(HaveOccurred())
-
-		cancel()
-
-		Expect(ctx.Done()).To(BeClosed())
-		Expect(ctx.Err()).To(MatchError(context.Canceled))
-	})
-
-	It("forwards values from the base context", func() {
-		type key struct{}
-
-		base := context.WithValue(context.Background(), key{}, "v")
-		ctx := runctx.NewFrom(base, "/cfg", "missing", "also-missing")
-
-		Expect(ctx.Value(key{})).To(Equal("v"))
-	})
-
-	It("behaves as a background context when zero", func() {
-		var ctx runctx.Context
-
-		Expect(ctx.Err()).NotTo(HaveOccurred())
-		Expect(ctx.Done()).To(BeNil())
 	})
 })

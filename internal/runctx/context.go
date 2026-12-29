@@ -6,6 +6,8 @@ package runctx
 
 import (
 	"context"
+	"iter"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,34 +16,27 @@ import (
 )
 
 // Context is the run context: the base context.Context's cancellation
-// and deadlines, plus the injected context variables `when` conditions
-// may test. A zero Context behaves as a background context.
+// and deadlines, the config directory for loading and directives, and
+// the injected context variables `when` conditions may test. Build it
+// with New, NewFrom or WithVars.
 type Context struct {
 	//nolint:containedctx // run context carries cancellation alongside the vars
-	ctx context.Context
-
-	Hostname string
-	// Os is the operating system — linux, macos, windows, or the GOOS
-	// name of anything else.
-	Os string
-	// Arch is the CPU architecture — the GOARCH name (amd64, arm64…).
-	Arch string
-	// Distrib is the distribution name — the os-release ID on Linux
-	// (arch, debian…) — the exact-match var.
-	Distrib string
-	// Family is the family (or families) this distro belongs to —
-	// os-release ID_LIKE, falling back to ID itself when absent.
-	// `family: x` means "this distro or anything based on x".
-	Family string
-	// Version is the distribution release — os-release VERSION_ID
-	// (26.04…); empty on rolling distributions.
-	Version  string
-	Codename string
-	Confdir  string
+	ctx     context.Context
+	Confdir string
+	vars    map[string]string
 }
 
-// System files the vars are read from.
+// Context var names — the `when` vocabulary — and the system files the
+// vars are read from.
 const (
+	varHostname = "hostname"
+	varOs       = "os"
+	varArch     = "arch"
+	varDistrib  = "distrib"
+	varFamily   = "family"
+	varVersion  = "version"
+	varCodename = "codename"
+
 	procHostname = "/proc/sys/kernel/hostname"
 	etcOSRelease = "/etc/os-release"
 	libOSRelease = "/usr/lib/os-release"
@@ -52,6 +47,34 @@ const (
 // unresolvable confdir stays empty.
 func New(ctx context.Context) *Context {
 	return NewFrom(ctx, confdir(), procHostname, etcOSRelease, libOSRelease)
+}
+
+// NewFrom builds a run context gathering the injected context vars from
+// explicit file paths — New with the standard locations; exported for
+// tests.
+func NewFrom(ctx context.Context, confdir, hostnamePath string, osReleasePaths ...string) *Context {
+	distrib := osReleaseValue(osReleasePaths, "ID")
+
+	return &Context{
+		ctx:     ctx,
+		Confdir: confdir,
+		vars: map[string]string{
+			varHostname: hostname(hostnamePath),
+			varOs:       osName(),
+			varArch:     runtime.GOARCH,
+			varDistrib:  distrib,
+			varFamily:   family(osReleasePaths, distrib),
+			varVersion:  osReleaseValue(osReleasePaths, "VERSION_ID"),
+			varCodename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
+		},
+	}
+}
+
+// WithVars builds a run context over ctx for confdir from explicit vars
+// — for tests and custom sources. vars should hold every known name
+// (empty when undetermined); a missing name is absent from the context.
+func WithVars(ctx context.Context, confdir string, vars map[string]string) *Context {
+	return &Context{ctx: ctx, Confdir: confdir, vars: maps.Clone(vars)}
 }
 
 // confdir returns the config directory: $XDG_CONFIG_HOME/keepakonf
@@ -70,97 +93,61 @@ func confdir() string {
 	return ""
 }
 
-// NewFrom builds a run context gathering the injected context vars from
-// explicit file paths — New with the standard locations; exported for
-// tests.
-func NewFrom(ctx context.Context, confdir, hostnamePath string, osReleasePaths ...string) *Context {
-	distrib := osReleaseValue(osReleasePaths, "ID")
-
-	return &Context{
-		ctx:      ctx,
-		Hostname: hostname(hostnamePath),
-		Os:       osName(),
-		Arch:     runtime.GOARCH,
-		Distrib:  distrib,
-		Family:   family(osReleasePaths, distrib),
-		Version:  osReleaseValue(osReleasePaths, "VERSION_ID"),
-		Codename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
-		Confdir:  confdir,
+// contextVarNames lists the context vars in display order — also the
+// set `when` conditions may test.
+func contextVarNames() []string {
+	return []string{
+		varHostname, varOs, varArch, varDistrib, varFamily, varVersion, varCodename,
 	}
 }
 
-// Background builds a run context over context.Background with no
-// gathered vars — a convenience for tests and standalone parsing.
-func Background(confdir string) *Context {
-	return &Context{ctx: context.Background(), Confdir: confdir}
-}
+// Vars yields the context vars in display order — also the set `when`
+// may test.
+func (c *Context) Vars() iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, name := range contextVarNames() {
+			value, ok := c.vars[name]
+			if !ok {
+				// Partial contexts (WithVars with a subset) omit names.
+				continue
+			}
 
-// Names lists the context vars in display order — also the set `when`
-// may test (rejects anything else).
-func Names() []string {
-	return []string{
-		"hostname", "os", "arch", "distrib", "family", "version", "codename", "confdir",
+			if !yield(name, value) {
+				return
+			}
+		}
 	}
 }
 
 // Var returns a context var by name — the set `when` conditions may
-// test. A var that exists but can't be determined on this machine
-// reports the empty string.
+// test. A known var that can't be determined reports the empty string;
+// an unknown name reports false.
 func (c *Context) Var(name string) (string, bool) {
-	switch name {
-	case "hostname":
-		return c.Hostname, true
-	case "os":
-		return c.Os, true
-	case "arch":
-		return c.Arch, true
-	case "distrib":
-		return c.Distrib, true
-	case "family":
-		return c.Family, true
-	case "version":
-		return c.Version, true
-	case "codename":
-		return c.Codename, true
-	case "confdir":
-		return c.Confdir, true
-	}
+	value, ok := c.vars[name]
 
-	return "", false
+	return value, ok
 }
 
 // Deadline implements context.Context.
 func (c *Context) Deadline() (time.Time, bool) {
-	return c.base().Deadline()
+	return c.ctx.Deadline()
 }
 
 // Done implements context.Context.
 func (c *Context) Done() <-chan struct{} {
-	return c.base().Done()
+	return c.ctx.Done()
 }
 
 // Err implements context.Context.
 func (c *Context) Err() error {
-	return c.base().Err()
+	return c.ctx.Err()
 }
 
 // Value implements context.Context.
 //
 //nolint:ireturn // context.Context's Value contract returns any
 func (c *Context) Value(key any) any {
-	return c.base().Value(key)
-}
-
-// base returns the base context, falling back to context.Background for
-// zero values.
-//
-//nolint:ireturn // context.Context is the interface being delegated to
-func (c *Context) base() context.Context {
-	if c == nil || c.ctx == nil {
-		return context.Background()
-	}
-
-	return c.ctx
+	return c.ctx.Value(key)
 }
 
 // osName reports the platform as users name it — GOOS verbatim, except

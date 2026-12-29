@@ -18,9 +18,7 @@ func newContextCommand() *cobra.Command {
 
 			var missing []string
 
-			for _, name := range runctx.Names() {
-				value, _ := ctx.Var(name)
-
+			for name, value := range ctx.Vars() {
 				if value == "" {
 					missing = append(missing, name)
 
@@ -28,6 +26,12 @@ func newContextCommand() *cobra.Command {
 				}
 
 				cmd.Printf("%s: %s\n", name, value)
+			}
+
+			if ctx.Confdir == "" {
+				missing = append(missing, "confdir")
+			} else {
+				cmd.Printf("confdir: %s\n", ctx.Confdir)
 			}
 
 			if len(missing) > 0 {

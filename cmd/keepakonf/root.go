@@ -158,6 +158,7 @@ func reportConformance(cmd *cobra.Command, outcomes []engine.GroupOutcome, verbo
 func stdinIsTerminal(stdin io.Reader) bool {
 	file, ok := stdin.(*os.File)
 	if !ok {
+		// Termios needs an fd; non-file readers are never terminals.
 		return false
 	}
 

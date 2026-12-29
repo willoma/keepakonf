@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"context"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v4"
@@ -46,24 +48,24 @@ func cond(text string) *when.Cond {
 		value = node.Content[0]
 	}
 
-	parsed, err := when.Parse(value)
+	parsed, _, err := when.Parse(testRunCtx(), value)
 	Expect(err).NotTo(HaveOccurred())
 
 	return parsed
 }
 
 var _ = Describe("Checking conditional directives", func() {
-	ctx := runctx.Context{Hostname: "desk"}
+	ctx := runctx.WithVars(context.Background(), "", map[string]string{"hostname": "desk"})
 
 	It("skips every directive of a non-matching group", func() {
 		probe := &probeKind{label: "a"}
 		groups := []*config.Group{{
 			Name:       "g",
 			When:       cond("{hostname: other}"),
-			Directives: []*directive.Directive{{Type: "stub", Kind: probe}},
+			Directives: []*directive.Directive{{Kind: probe}},
 		}}
 
-		outcomes := engine.Check(&ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups, directive.Env{})
 
 		Expect(outcomes[0].Outcomes).To(ConsistOf(And(
 			HaveField("Label", Equal("a")),
@@ -84,7 +86,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(&ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups, directive.Env{})
 
 		Expect(outcomes[0].Outcomes[0]).To(And(
 			HaveField("Label", Equal("s")),
@@ -105,7 +107,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(&ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups, directive.Env{})
 
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Skipped{}))
 		Expect(probe.checks).To(BeZero())
@@ -120,7 +122,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(&ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups, directive.Env{})
 		engine.Apply(groups, directive.Env{}, outcomes)
 
 		Expect(probe.applies).To(BeZero())

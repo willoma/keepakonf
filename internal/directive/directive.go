@@ -39,11 +39,11 @@ type (
 	// kindBuilder parses a directive type's arguments into its Kind.
 	kindBuilder func(ctx *runctx.Context, raw *yaml.Node, resolver Resolver) (Kind, error)
 
-	// Resolver resolves a directive argument through the default-argument
-	// cascade — the directive's own mapping first, then the default scopes.
-	// It returns the raw YAML value node, or nil when unset.
+	// Resolver resolves a directive argument from the default-argument
+	// scopes — the group's defaults, then the global ones. It returns the
+	// raw YAML value node, or nil when unset.
 	Resolver interface {
-		Arg(own *yaml.Node, name string) *yaml.Node
+		Arg(name string) *yaml.Node
 	}
 
 	// Verdict is the outcome of checking one directive against the live
@@ -69,7 +69,8 @@ type (
 		// Live is the live content as read at check time, for `-v` diffs;
 		// nil when the target is absent or not textual.
 		Live *string
-		// Expected is the expected content, for `-v` diffs.
+		// Expected is the expected content, for `-v` diffs; nil when the
+		// drift carries no content (symlink, mode-only).
 		Expected *string
 	}
 
@@ -140,60 +141,53 @@ func (Skipped) verdict() {}
 
 // Parse parses a directive node — its envelope, `when` condition and
 // kind arguments. ctx carries the config directory `source:` payloads
-// resolve against; resolver supplies arguments from the default-argument
-// scopes (nil resolves the directive's own keys only).
-func Parse(ctx *runctx.Context, raw *yaml.Node, resolver Resolver) (*Directive, error) {
+// resolve against and the known context var names; resolver supplies
+// arguments from the default-argument scopes (nil resolves the
+// directive's own keys only). Unknown `when` var names come back as
+// warnings.
+func Parse(ctx *runctx.Context, raw *yaml.Node, resolver Resolver) (*Directive, []string, error) {
 	if raw.Kind != yaml.MappingNode {
-		return nil, errExpectedMap
+		return nil, nil, errExpectedMap
 	}
 
 	var envelope Envelope
 
 	if err := raw.Decode(&envelope); err != nil {
 		//nolint:wrapcheck // config translates yaml decode errors
-		return nil, err
+		return nil, nil, err
 	}
 
 	if envelope.Type == "" {
-		return nil, errMissingType
+		return nil, nil, errMissingType
 	}
 
 	builder, found := kindBuilders[envelope.Type]
 	if !found {
-		return nil, fmt.Errorf("%w '%s'", errUnknownType, envelope.Type)
+		return nil, nil, fmt.Errorf("%w '%s'", errUnknownType, envelope.Type)
 	}
 
-	var cond *when.Cond
+	var (
+		cond     *when.Cond
+		warnings []string
+	)
 
 	if envelope.When.Kind != 0 {
-		parsed, err := when.Parse(&envelope.When)
+		parsed, whenWarnings, err := when.Parse(ctx, &envelope.When)
 		if err != nil {
 			//nolint:wrapcheck // config attaches the file, group and directive context
-			return nil, err
+			return nil, nil, err
 		}
 
 		cond = parsed
+		warnings = whenWarnings
 	}
 
 	kind, err := builder(ctx, raw, resolver)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return &Directive{Kind: kind, When: cond, Type: envelope.Type}, nil
-}
-
-// UnmarshalYAML parses a directive with its own keys only — Parse is the
-// full entry point config uses to resolve defaults.
-func (d *Directive) UnmarshalYAML(raw *yaml.Node) error {
-	parsed, err := Parse(runctx.Background(""), raw, nil)
-	if err != nil {
-		return err
-	}
-
-	*d = *parsed
-
-	return nil
+	return &Directive{Kind: kind, When: cond, Type: envelope.Type}, warnings, nil
 }
 
 // resolveArg returns an argument's raw YAML value — the directive's own
@@ -207,15 +201,11 @@ func resolveArg(own *yaml.Node, resolver Resolver, name string) *yaml.Node {
 		return nil
 	}
 
-	return resolver.Arg(own, name)
+	return resolver.Arg(name)
 }
 
 // mappingValue returns the value node of a key in a YAML mapping.
 func mappingValue(mapping *yaml.Node, name string) *yaml.Node {
-	if mapping == nil || mapping.Kind != yaml.MappingNode {
-		return nil
-	}
-
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		key := mapping.Content[i]
 		if key.Kind == yaml.ScalarNode && key.Value == name {

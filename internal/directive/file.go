@@ -83,6 +83,8 @@ func (file *File) Apply(env Env) error {
 // verdictOf maps an fsops check result to the directive verdict.
 func verdictOf(result fsops.Result) Verdict {
 	switch result.Status {
+	case fsops.Conforms:
+		return Conforms{}
 	case fsops.Drifted:
 		return Drifted{
 			Summary:  result.Summary,
@@ -91,11 +93,11 @@ func verdictOf(result fsops.Result) Verdict {
 		}
 	case fsops.Failed:
 		return Failed{Message: result.Summary}
-	case fsops.Conforms:
-		return Conforms{}
-	default:
-		return Failed{Message: fmt.Sprintf("unknown check status %d", result.Status)}
 	}
+
+	// fsops.Status is produced only by CheckTarget; an unknown status is
+	// a bug.
+	panic(fmt.Sprintf("unknown check status %d", result.Status))
 }
 
 // resolveTarget validates and normalizes `path:` into the file's
@@ -116,7 +118,7 @@ func (file *File) resolveTarget(raw string) error {
 		rel = rest
 	}
 
-	cleaned, err := cleanRelative(rel)
+	cleaned, err := cleanPath(rel, errPathEscapesHome, errPathEmpty)
 	if err != nil {
 		return err
 	}
@@ -200,5 +202,5 @@ func checkFileArgs(raw *yaml.Node) error {
 
 // isNull reports whether node is absent or a YAML null scalar.
 func isNull(node *yaml.Node) bool {
-	return node == nil || node.Kind == 0 || node.Tag == "!!null"
+	return node == nil || node.Tag == "!!null"
 }

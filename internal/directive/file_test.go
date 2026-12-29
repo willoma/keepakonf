@@ -1,6 +1,7 @@
 package directive_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -14,23 +15,16 @@ import (
 
 // parseFile parses a `type: file` directive whose arguments are the YAML
 // lines y.
-//
-//nolint:wrapcheck // test helper passes the parse error through to Gomega
 func parseFile(y string) (*directive.Directive, error) {
 	GinkgoHelper()
 
-	parsed := &directive.Directive{}
-	if err := yaml.Unmarshal([]byte("type: file\n"+y), parsed); err != nil {
-		return nil, err
-	}
-
-	return parsed, nil
+	return parseFileAt("", y, nil)
 }
 
 // mapResolver supplies default argument nodes by name.
 type mapResolver map[string]*yaml.Node
 
-func (resolver mapResolver) Arg(_ *yaml.Node, name string) *yaml.Node {
+func (resolver mapResolver) Arg(name string) *yaml.Node {
 	return resolver[name]
 }
 
@@ -54,7 +48,10 @@ func parseFileAt(confdir, y string, resolver directive.Resolver) (*directive.Dir
 		node = doc.Content[0]
 	}
 
-	return directive.Parse(runctx.Background(confdir), node, resolver)
+	ctx := runctx.NewFrom(context.Background(), confdir, "missing", "also-missing")
+	parsed, _, err := directive.Parse(ctx, node, resolver)
+
+	return parsed, err
 }
 
 var _ = Describe("Parsing a file directive", func() {

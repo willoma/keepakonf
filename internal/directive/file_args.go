@@ -77,7 +77,7 @@ func readSource(ctx *runctx.Context, raw string) ([]byte, error) {
 		return nil, errSourceTilde
 	}
 
-	rel, err := cleanSourcePath(raw)
+	rel, err := cleanPath(raw, errSourceEscapes, errSourceEmpty)
 	if err != nil {
 		return nil, err
 	}
@@ -90,30 +90,4 @@ func readSource(ctx *runctx.Context, raw string) ([]byte, error) {
 	}
 
 	return content, nil
-}
-
-// cleanSourcePath resolves `.` and `..` components of a source path,
-// rejecting escapes from the config directory and empty results.
-func cleanSourcePath(raw string) (string, error) {
-	var parts []string
-
-	for part := range strings.SplitSeq(raw, "/") {
-		switch part {
-		case "", ".":
-		case "..":
-			if len(parts) == 0 {
-				return "", errSourceEscapes
-			}
-
-			parts = parts[:len(parts)-1]
-		default:
-			parts = append(parts, part)
-		}
-	}
-
-	if len(parts) == 0 {
-		return "", errSourceEmpty
-	}
-
-	return strings.Join(parts, "/"), nil
 }
