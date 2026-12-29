@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -118,9 +119,12 @@ func (file *File) resolveTarget(raw string) error {
 		rel = rest
 	}
 
-	cleaned, err := cleanPath(rel, errPathEscapesHome, errPathEmpty)
-	if err != nil {
-		return err
+	cleaned := path.Clean(rel)
+	switch {
+	case cleaned == ".":
+		return errPathEmpty
+	case cleaned == ".." || strings.HasPrefix(cleaned, "../"):
+		return errPathEscapesHome
 	}
 
 	file.Target = HomeTarget{Rel: cleaned}

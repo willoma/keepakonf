@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -77,16 +78,19 @@ func readSource(ctx *runctx.Context, raw string) ([]byte, error) {
 		return nil, errSourceTilde
 	}
 
-	rel, err := cleanPath(raw, errSourceEscapes, errSourceEmpty)
-	if err != nil {
-		return nil, err
+	rel := path.Clean(raw)
+	switch {
+	case rel == ".":
+		return nil, errSourceEmpty
+	case rel == ".." || strings.HasPrefix(rel, "../"):
+		return nil, errSourceEscapes
 	}
 
-	path := filepath.Join(ctx.Confdir, rel)
+	fullPath := filepath.Join(ctx.Confdir, rel)
 
-	content, err := os.ReadFile(path) //nolint:gosec // G304: source path is validated inside the config directory
+	content, err := os.ReadFile(fullPath) //nolint:gosec // G304: source path is validated inside the config directory
 	if err != nil {
-		return nil, fmt.Errorf("cannot read source %q: %w", path, err)
+		return nil, fmt.Errorf("cannot read source %q: %w", fullPath, err)
 	}
 
 	return content, nil
