@@ -27,8 +27,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 			scriptedGroup("untouched", conforming),
 		}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		outcomes := engine.Check(testRunCtx(), groups)
+		engine.Apply(groups, testRunCtx(), outcomes)
 
 		var report bytes.Buffer
 
@@ -48,8 +48,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		outcomes := engine.Check(testRunCtx(), groups)
+		engine.Apply(groups, testRunCtx(), outcomes)
 
 		var report bytes.Buffer
 
@@ -74,8 +74,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failing, untouched)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		outcomes := engine.Check(testRunCtx(), groups)
+		engine.Apply(groups, testRunCtx(), outcomes)
 
 		var report bytes.Buffer
 
@@ -95,8 +95,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", still)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		outcomes := engine.Check(testRunCtx(), groups)
+		engine.Apply(groups, testRunCtx(), outcomes)
 
 		var report bytes.Buffer
 
@@ -113,8 +113,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 			}
 			groups := []*config.Group{scriptedGroup("g", drifted)}
 
-			outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-			engine.Apply(groups, directive.Env{}, outcomes)
+			outcomes := engine.Check(testRunCtx(), groups)
+			engine.Apply(groups, testRunCtx(), outcomes)
 
 			var report bytes.Buffer
 
@@ -141,8 +141,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 				scriptedGroup("converged", converging),
 			}
 
-			outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-			engine.Apply(groups, directive.Env{}, outcomes)
+			outcomes := engine.Check(testRunCtx(), groups)
+			engine.Apply(groups, testRunCtx(), outcomes)
 
 			var report bytes.Buffer
 
@@ -170,8 +170,8 @@ var _ = Describe("Printing post-apply verdicts", func() {
 				scriptedGroup("untouched", conforming),
 			}
 
-			outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-			engine.Apply(groups, directive.Env{}, outcomes)
+			outcomes := engine.Check(testRunCtx(), groups)
+			engine.Apply(groups, testRunCtx(), outcomes)
 
 			var report bytes.Buffer
 

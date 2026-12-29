@@ -29,18 +29,20 @@ const (
 	stateDown
 )
 
-// Preflight is the preflight entry point: elevate before any work when a
-// declared op's check needs root or the run certainly applies (ADR-0002).
-// Otherwise stay idle — checks probe locally and the helper spawns on
-// first apply.
-func Preflight(ops []SysOp, willApply, interactive bool) *System {
-	system := &System{elevation: Decide(), interactive: interactive, state: stateIdle}
+// NewSystem creates an idle System for the run — Decide and interactive
+// are known at start; nothing spawns until Preflight or the first apply.
+func NewSystem(interactive bool) *System {
+	return &System{elevation: Decide(), interactive: interactive, state: stateIdle}
+}
+
+// Preflight elevates before any work when a declared op's check needs
+// root or the run certainly applies (ADR-0002). Otherwise stay idle —
+// checks probe locally and the helper spawns on first apply.
+func (system *System) Preflight(ops []SysOp, willApply bool) {
 	if NeedFor(ops, willApply) != NeedNone {
 		//nolint:errcheck // the failure is recorded on the System as Down
 		_, _ = system.ensure()
 	}
-
-	return system
 }
 
 // Check checks one system op — locally when the read is unrestricted and

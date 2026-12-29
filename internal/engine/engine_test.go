@@ -20,7 +20,7 @@ import (
 func testRunCtx() *runctx.Context {
 	GinkgoHelper()
 
-	return runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+	return runctx.NewFrom(context.Background(), "", "", "missing", "also-missing")
 }
 
 // stubKind is a directive kind returning a fixed label and verdict.
@@ -29,10 +29,10 @@ type stubKind struct {
 	verdict directive.Verdict
 }
 
-func (kind stubKind) Check(directive.Env) directive.Verdict { return kind.verdict }
-func (stubKind) Apply(directive.Env) error                  { return nil }
-func (kind stubKind) Describe(directive.Env) string         { return kind.label }
-func (stubKind) SystemOps(directive.Env) []elevate.SysOp    { return nil }
+func (kind stubKind) Check(*runctx.Context) directive.Verdict { return kind.verdict }
+func (stubKind) Apply(*runctx.Context) error                  { return nil }
+func (kind stubKind) Describe(*runctx.Context) string         { return kind.label }
+func (stubKind) SystemOps(*runctx.Context) []elevate.SysOp    { return nil }
 
 // stubDirective builds a directive whose kind returns verdict.
 func stubDirective(label string, verdict directive.Verdict) *directive.Directive {
@@ -51,7 +51,7 @@ var _ = Describe("Checking groups", func() {
 			}},
 		}
 
-		Expect(engine.Check(testRunCtx(), groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
+		Expect(engine.Check(testRunCtx(), groups)).To(Equal([]engine.GroupOutcome{
 			{Name: "first", Outcomes: []engine.DirectiveOutcome{
 				{Label: "a", Verdict: directive.Conforms{}},
 				{Label: "b", Verdict: directive.Drifted{Summary: "missing"}},
@@ -80,7 +80,8 @@ var _ = Describe("Checking groups", func() {
 			},
 		}}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{Home: home})
+		ctx := runctx.NewFrom(context.Background(), home, "", "missing", "also-missing")
+		outcomes := engine.Check(ctx, groups)
 		Expect(outcomes).To(HaveLen(1))
 		Expect(outcomes[0].Outcomes).To(HaveLen(2))
 		Expect(outcomes[0].Outcomes[0]).To(And(

@@ -48,7 +48,7 @@ func parseFileAt(confdir, y string, resolver directive.Resolver) (*directive.Dir
 		node = doc.Content[0]
 	}
 
-	ctx := runctx.NewFrom(context.Background(), confdir, "missing", "also-missing")
+	ctx := runctx.NewFrom(context.Background(), "", confdir, "missing", "also-missing")
 	parsed, _, err := directive.Parse(ctx, node, resolver)
 
 	return parsed, err
@@ -161,7 +161,7 @@ var _ = Describe("Checking a file directive", func() {
 		parsed, err := parseFile("path: .x\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Check(directive.Env{Home: home})).To(Equal(directive.Conforms{}))
+		Expect(parsed.Check(testContext(home))).To(Equal(directive.Conforms{}))
 	})
 
 	It("drifts when the live file differs, carrying both contents", func() {
@@ -171,7 +171,7 @@ var _ = Describe("Checking a file directive", func() {
 		parsed, err := parseFile("path: .x\ncontent: wanted\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Check(directive.Env{Home: home})).To(And(
+		Expect(parsed.Check(testContext(home))).To(And(
 			BeAssignableToTypeOf(directive.Drifted{}),
 			HaveField("Summary", Equal("content differs")),
 			HaveField("Live", HaveValue(Equal("actual"))),
@@ -186,7 +186,7 @@ var _ = Describe("Checking a file directive", func() {
 		parsed, err := parseFile("path: .x\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Check(directive.Env{Home: home})).To(And(
+		Expect(parsed.Check(testContext(home))).To(And(
 			BeAssignableToTypeOf(directive.Failed{}),
 			HaveField("Message", ContainSubstring("is a directory")),
 		))
@@ -197,7 +197,7 @@ var _ = Describe("Checking a file directive", func() {
 		parsed, err := parseFile("path: .config/x\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Describe(directive.Env{Home: home})).To(
+		Expect(parsed.Describe(testContext(home))).To(
 			Equal(filepath.Join(home, ".config", "x")),
 		)
 	})
@@ -206,6 +206,6 @@ var _ = Describe("Checking a file directive", func() {
 		parsed, err := parseFile("path: /etc/fstab\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.Describe(directive.Env{})).To(Equal("/etc/fstab"))
+		Expect(parsed.Describe(testContext(""))).To(Equal("/etc/fstab"))
 	})
 })

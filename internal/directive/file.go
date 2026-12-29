@@ -64,48 +64,48 @@ var (
 )
 
 // Check checks existence, byte-exact content and — when declared —
-// permissions at the managed path. System targets go through env.System.
-func (file *File) Check(env Env) Verdict {
+// permissions at the managed path. System targets go through ctx.System.
+func (file *File) Check(ctx *runctx.Context) Verdict {
 	if _, system := file.Target.(SystemTarget); system {
-		return verdictOf(env.System.Check(file.systemOp(env)))
+		return verdictOf(ctx.System.Check(file.systemOp(ctx)))
 	}
 
-	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content, file.Mode))
+	return verdictOf(fsops.CheckTarget(file.Target.abs(ctx.Home), file.Content, file.Mode))
 }
 
 // Describe returns the one-line identity for reports — the absolute
 // managed path.
-func (file *File) Describe(env Env) string {
-	return file.Target.abs(env.Home)
+func (file *File) Describe(ctx *runctx.Context) string {
+	return file.Target.abs(ctx.Home)
 }
 
 // Apply atomically writes the managed file, creating missing parents.
-// System targets go through env.System.
-func (file *File) Apply(env Env) error {
+// System targets go through ctx.System.
+func (file *File) Apply(ctx *runctx.Context) error {
 	if _, system := file.Target.(SystemTarget); system {
 		//nolint:wrapcheck // elevate errors already carry their context
-		return env.System.Apply(file.systemOp(env))
+		return ctx.System.Apply(file.systemOp(ctx))
 	}
 
 	//nolint:wrapcheck // fsops errors already carry the target path
-	return fsops.ApplyTarget(file.Target.abs(env.Home), file.Content, file.Mode)
+	return fsops.ApplyTarget(file.Target.abs(ctx.Home), file.Content, file.Mode)
 }
 
 // SystemOps declares the system-scope operation for a system target —
 // none for user scope.
-func (file *File) SystemOps(env Env) []elevate.SysOp {
+func (file *File) SystemOps(ctx *runctx.Context) []elevate.SysOp {
 	if _, system := file.Target.(SystemTarget); !system {
 		return nil
 	}
 
-	return []elevate.SysOp{file.systemOp(env)}
+	return []elevate.SysOp{file.systemOp(ctx)}
 }
 
 // systemOp builds the full-copy operation a system target becomes.
-func (file *File) systemOp(env Env) elevate.SysOp {
+func (file *File) systemOp(ctx *runctx.Context) elevate.SysOp {
 	return elevate.SysOp{
 		Kind:    elevate.FullCopy,
-		Path:    file.Target.abs(env.Home),
+		Path:    file.Target.abs(ctx.Home),
 		Content: file.Content,
 		Mode:    file.Mode,
 	}

@@ -30,7 +30,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reads the keys, stripping the quotes", func() {
 			osRelease := write("os-release", "NAME=\"Arch Linux\"\nID=arch\nVERSION_ID=2025.11\nVERSION_CODENAME=\"rolling\"\n")
 
-			ctx := runctx.NewFrom(context.Background(), "", "missing", osRelease)
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", osRelease)
 
 			Expect(varOf(ctx, "distrib")).To(Equal("arch"))
 			Expect(varOf(ctx, "version")).To(Equal("2025.11"))
@@ -43,7 +43,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 			first := write("os-release", "NAME=Foo\n")
 			second := write("os-release2", "ID=debian\n")
 
-			ctx := runctx.NewFrom(context.Background(), "", "missing", first, second)
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", first, second)
 
 			Expect(varOf(ctx, "distrib")).To(Equal("debian"))
 		})
@@ -53,7 +53,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("moves on to the next", func() {
 			second := write("os-release2", "ID=debian\n")
 
-			ctx := runctx.NewFrom(context.Background(), "", "missing", filepath.Join(dir, "absent"), second)
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", filepath.Join(dir, "absent"), second)
 
 			Expect(varOf(ctx, "distrib")).To(Equal("debian"))
 		})
@@ -63,7 +63,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("falls back to ID for family", func() {
 			osRelease := write("os-release", "ID=arch\n")
 
-			ctx := runctx.NewFrom(context.Background(), "", "missing", osRelease)
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", osRelease)
 
 			Expect(varOf(ctx, "family")).To(Equal("arch"))
 		})
@@ -73,7 +73,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reports the list verbatim for family", func() {
 			osRelease := write("os-release", "ID=ubuntu\nID_LIKE=\"debian rhel\"\n")
 
-			ctx := runctx.NewFrom(context.Background(), "", "missing", osRelease)
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", osRelease)
 
 			Expect(varOf(ctx, "family")).To(Equal("debian rhel"))
 		})
@@ -83,7 +83,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 		It("reads the hostname trimmed", func() {
 			host := write("hostname", "desk\n")
 
-			ctx := runctx.NewFrom(context.Background(), "", host, "missing")
+			ctx := runctx.NewFrom(context.Background(), "", "", host, "missing")
 
 			Expect(varOf(ctx, "hostname")).To(Equal("desk"))
 		})
@@ -91,7 +91,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 	Context("when gathering the platform", func() {
 		It("reports the runtime's os and arch", func() {
-			ctx := runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", "also-missing")
 
 			Expect(varOf(ctx, "arch")).To(Equal(runtime.GOARCH))
 			Expect(varOf(ctx, "os")).NotTo(BeEmpty())
@@ -100,7 +100,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 	Context("when a var cannot be determined", func() {
 		It("degrades to the empty string", func() {
-			ctx := runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+			ctx := runctx.NewFrom(context.Background(), "", "", "missing", "also-missing")
 
 			for _, name := range []string{"hostname", "distrib", "family", "version", "codename"} {
 				value, ok := ctx.Var(name)
@@ -112,7 +112,7 @@ var _ = Describe("Gathering context vars from explicit paths", func() {
 
 	Context("when a confdir is passed", func() {
 		It("reports it as Confdir", func() {
-			ctx := runctx.NewFrom(context.Background(), "/home/u/.config/keepakonf", "missing", "also-missing")
+			ctx := runctx.NewFrom(context.Background(), "", "/home/u/.config/keepakonf", "missing", "also-missing")
 
 			Expect(ctx.Confdir).To(Equal("/home/u/.config/keepakonf"))
 		})
@@ -137,7 +137,7 @@ func knownVars() (ctx *runctx.Context, known map[string]string) {
 		"family": "f", "version": "v", "codename": "c",
 	}
 
-	ctx = runctx.WithVars(context.Background(), "cfg", known)
+	ctx = runctx.WithVars(context.Background(), "", "cfg", known)
 
 	return ctx, known
 }
@@ -161,7 +161,7 @@ var _ = Describe("Looking up a context var", func() {
 				"hostname": "h", "os": "o", "arch": "a", "distrib": "d",
 				"family": "f", "version": "v", "codename": "c",
 			}
-			ctx := runctx.WithVars(context.Background(), "cfg", provided)
+			ctx := runctx.WithVars(context.Background(), "", "cfg", provided)
 
 			provided["hostname"] = "changed"
 
@@ -209,7 +209,7 @@ var _ = Describe("Looking up a context var", func() {
 var _ = Describe("Gathering context vars", func() {
 	Context("when run on a real system", func() {
 		It("returns a value for every var", func() {
-			ctx := runctx.New(context.Background())
+			ctx := runctx.New(context.Background(), false)
 
 			for _, name := range []string{
 				"hostname", "os", "arch", "distrib", "family", "version", "codename",

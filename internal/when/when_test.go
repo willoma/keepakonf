@@ -41,7 +41,7 @@ func match(ctx *runctx.Context, text string) bool {
 
 // machineCtx is a fixed context for matching specs.
 func machineCtx() *runctx.Context {
-	return runctx.WithVars(context.Background(), "/home/u/.config/keepakonf", map[string]string{
+	return runctx.WithVars(context.Background(), "", "/home/u/.config/keepakonf", map[string]string{
 		"hostname": "desk",
 		"os":       "linux",
 		"arch":     "amd64",
@@ -117,7 +117,7 @@ var _ = Describe("Matching a when condition", func() {
 
 	Context("when a var is undetermined", func() {
 		It("never matches, even against the empty string", func() {
-			ctx := runctx.WithVars(context.Background(), "", map[string]string{
+			ctx := runctx.WithVars(context.Background(), "", "", map[string]string{
 				"hostname": "desk",
 				"os":       "", "arch": "", "distrib": "", "family": "", "version": "", "codename": "",
 			})

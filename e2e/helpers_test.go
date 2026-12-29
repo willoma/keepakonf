@@ -15,10 +15,10 @@ import (
 )
 
 // runKeepakonfWithExitCode runs the binary isolated in a fresh root — a
-// temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits with
-// code. setup, when non-nil, prepares the root before the run: the
-// config directory is <root>/keepakonf, the home root is <root> itself.
-// The returned session is finished — assert its output.
+// temp dir as XDG_CONFIG_HOME, HOME and KEEPAKONF_HOME — and asserts it
+// exits with code. setup, when non-nil, prepares the root before the
+// run: the config directory is <root>/keepakonf, the home root is <root>
+// itself. The returned session is finished — assert its output.
 func runKeepakonfWithExitCode(code int, setup func(root string), args ...string) *gexec.Session {
 	GinkgoHelper()
 
@@ -30,8 +30,8 @@ func runKeepakonfWithExitCode(code int, setup func(root string), args ...string)
 	return runKeepakonfIn(root, code, args...)
 }
 
-// runKeepakonfIn runs the binary with root as both XDG_CONFIG_HOME and
-// HOME and asserts it exits with code.
+// runKeepakonfIn runs the binary with root as XDG_CONFIG_HOME, HOME and
+// KEEPAKONF_HOME and asserts it exits with code.
 func runKeepakonfIn(root string, code int, args ...string) *gexec.Session {
 	GinkgoHelper()
 
@@ -40,6 +40,7 @@ func runKeepakonfIn(root string, code int, args ...string) *gexec.Session {
 	// restored after the spec.
 	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
 	GinkgoT().Setenv("HOME", root)
+	GinkgoT().Setenv("KEEPAKONF_HOME", root)
 
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = os.Environ()
@@ -63,6 +64,7 @@ func runKeepakonfOnTTY(root string, code int, input string, args ...string) *gex
 
 	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
 	GinkgoT().Setenv("HOME", root)
+	GinkgoT().Setenv("KEEPAKONF_HOME", root)
 
 	parts := make([]string, 0, len(args)+1)
 	parts = append(parts, shellQuote(binPath))

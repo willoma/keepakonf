@@ -9,20 +9,23 @@ import (
 	"iter"
 	"maps"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/willoma/keepakonf/internal/elevate"
 )
 
 // Context is the run context: the base context.Context's cancellation
-// and deadlines, the config directory for loading and directives, and
-// the injected context variables `when` conditions may test. Build it
-// with New, NewFrom or WithVars.
+// and deadlines, the target account's home and config directory, the
+// system-scope executor, and the injected context variables `when`
+// conditions may test. Build it with New, NewFrom or WithVars.
 type Context struct {
 	//nolint:containedctx // run context carries cancellation alongside the vars
 	ctx     context.Context
+	Home    string
 	Confdir string
+	System  *elevate.System
 	vars    map[string]string
 }
 
@@ -42,55 +45,62 @@ const (
 	libOSRelease = "/usr/lib/os-release"
 )
 
-// New builds a run context over ctx, gathering the injected context
-// vars — including confdir — from the standard system files. An
-// unresolvable confdir stays empty.
-func New(ctx context.Context) *Context {
-	return NewFrom(ctx, confdir(), procHostname, etcOSRelease, libOSRelease)
-}
-
-// NewFrom builds a run context gathering the injected context vars from
-// explicit file paths — New with the standard locations; exported for
-// tests.
-func NewFrom(ctx context.Context, confdir, hostnamePath string, osReleasePaths ...string) *Context {
-	distrib := osReleaseValue(osReleasePaths, "ID")
+// New builds a run context over ctx: the effective account's home and
+// config directory, an idle System, and the injected context vars
+// gathered from the standard system files. An unresolvable home or
+// confdir stays empty.
+func New(ctx context.Context, interactive bool) *Context {
+	home := targetHome()
 
 	return &Context{
 		ctx:     ctx,
+		Home:    home,
+		Confdir: confdir(home),
+		System:  elevate.NewSystem(interactive),
+		vars:    gatherVars(procHostname, etcOSRelease, libOSRelease),
+	}
+}
+
+// NewFrom builds a run context over ctx for an explicit home and confdir,
+// gathering the injected context vars from explicit file paths — New
+// with the environment seams exposed for tests.
+func NewFrom(ctx context.Context, home, confdir, hostnamePath string, osReleasePaths ...string) *Context {
+	return &Context{
+		ctx:     ctx,
+		Home:    home,
 		Confdir: confdir,
-		vars: map[string]string{
-			varHostname: hostname(hostnamePath),
-			varOs:       osName(),
-			varArch:     runtime.GOARCH,
-			varDistrib:  distrib,
-			varFamily:   family(osReleasePaths, distrib),
-			varVersion:  osReleaseValue(osReleasePaths, "VERSION_ID"),
-			varCodename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
-		},
+		System:  elevate.NewSystem(false),
+		vars:    gatherVars(hostnamePath, osReleasePaths...),
 	}
 }
 
-// WithVars builds a run context over ctx for confdir from explicit vars
-// — for tests and custom sources. vars should hold every known name
-// (empty when undetermined); a missing name is absent from the context.
-func WithVars(ctx context.Context, confdir string, vars map[string]string) *Context {
-	return &Context{ctx: ctx, Confdir: confdir, vars: maps.Clone(vars)}
+// WithVars builds a run context over ctx for an explicit home and confdir
+// from explicit vars — for tests and custom sources. vars should hold
+// every known name (empty when undetermined); a missing name is absent
+// from the context.
+func WithVars(ctx context.Context, home, confdir string, vars map[string]string) *Context {
+	return &Context{
+		ctx:     ctx,
+		Home:    home,
+		Confdir: confdir,
+		System:  elevate.NewSystem(false),
+		vars:    maps.Clone(vars),
+	}
 }
 
-// confdir returns the config directory: $XDG_CONFIG_HOME/keepakonf
-// when set to an absolute path, else ~/.config/keepakonf; empty when
-// neither is usable. Relative XDG_CONFIG_HOME values are ignored per
-// the spec.
-func confdir() string {
-	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
-		return filepath.Join(dir, "keepakonf")
-	}
+// gatherVars collects the injected context vars from the given files.
+func gatherVars(hostnamePath string, osReleasePaths ...string) map[string]string {
+	distrib := osReleaseValue(osReleasePaths, "ID")
 
-	if home := os.Getenv("HOME"); filepath.IsAbs(home) {
-		return filepath.Join(home, ".config", "keepakonf")
+	return map[string]string{
+		varHostname: hostname(hostnamePath),
+		varOs:       osName(),
+		varArch:     runtime.GOARCH,
+		varDistrib:  distrib,
+		varFamily:   family(osReleasePaths, distrib),
+		varVersion:  osReleaseValue(osReleasePaths, "VERSION_ID"),
+		varCodename: osReleaseValue(osReleasePaths, "VERSION_CODENAME"),
 	}
-
-	return ""
 }
 
 // contextVarNames lists the context vars in display order — also the

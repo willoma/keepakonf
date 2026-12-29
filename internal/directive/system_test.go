@@ -17,7 +17,7 @@ var _ = Describe("Routing a system file directive", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		mode := fs.FileMode(0o600)
-		Expect(parsed.SystemOps(directive.Env{})).To(Equal([]elevate.SysOp{{
+		Expect(parsed.SystemOps(testContext(""))).To(Equal([]elevate.SysOp{{
 			Kind:    elevate.FullCopy,
 			Path:    "/etc/fstab",
 			Content: []byte("hi"),
@@ -29,7 +29,7 @@ var _ = Describe("Routing a system file directive", func() {
 		parsed, err := parseFile("path: .x\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(parsed.SystemOps(directive.Env{Home: GinkgoT().TempDir()})).To(BeEmpty())
+		Expect(parsed.SystemOps(testContext(GinkgoT().TempDir()))).To(BeEmpty())
 	})
 
 	It("checks a system target through the system", func() {
@@ -39,10 +39,10 @@ var _ = Describe("Routing a system file directive", func() {
 		parsed, err := parseFile("path: " + target + "\ncontent: hi\n")
 		Expect(err).NotTo(HaveOccurred())
 
-		system := elevate.Preflight(nil, false, false)
-		DeferCleanup(system.Close)
+		ctx := testContext(home)
+		DeferCleanup(ctx.System.Close)
 
-		Expect(parsed.Check(directive.Env{Home: home, System: system})).To(And(
+		Expect(parsed.Check(ctx)).To(And(
 			BeAssignableToTypeOf(directive.Drifted{}),
 			HaveField("Summary", Equal("missing")),
 		))

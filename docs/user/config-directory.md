@@ -3,8 +3,8 @@
 keepakonf reads **one** directory: the config directory — `keepakonf` inside
 the XDG config home of the account it runs as, `~/.config/keepakonf` for a
 normal user. A relative `XDG_CONFIG_HOME` is ignored per the XDG spec; with
-neither `XDG_CONFIG_HOME` nor `HOME` set, locating it is an operational
-error.
+neither `XDG_CONFIG_HOME` nor a home directory for the account keepakonf
+runs as, locating it is an operational error.
 
 There is no `--config-dir` flag. To point keepakonf at another directory, set
 `XDG_CONFIG_HOME` for the run (the config directory is then

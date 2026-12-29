@@ -22,21 +22,21 @@ type probeKind struct {
 	applies int
 }
 
-func (kind *probeKind) Check(directive.Env) directive.Verdict {
+func (kind *probeKind) Check(*runctx.Context) directive.Verdict {
 	kind.checks++
 
 	return directive.Conforms{}
 }
 
-func (kind *probeKind) Apply(directive.Env) error {
+func (kind *probeKind) Apply(*runctx.Context) error {
 	kind.applies++
 
 	return nil
 }
 
-func (kind *probeKind) Describe(directive.Env) string { return kind.label }
+func (kind *probeKind) Describe(*runctx.Context) string { return kind.label }
 
-func (kind *probeKind) SystemOps(directive.Env) []elevate.SysOp { return nil }
+func (kind *probeKind) SystemOps(*runctx.Context) []elevate.SysOp { return nil }
 
 // cond parses a `when` condition from its YAML text.
 func cond(text string) *when.Cond {
@@ -58,7 +58,7 @@ func cond(text string) *when.Cond {
 }
 
 var _ = Describe("Checking conditional directives", func() {
-	ctx := runctx.WithVars(context.Background(), "", map[string]string{"hostname": "desk"})
+	ctx := runctx.WithVars(context.Background(), "", "", map[string]string{"hostname": "desk"})
 
 	It("skips every directive of a non-matching group", func() {
 		probe := &probeKind{label: "a"}
@@ -68,7 +68,7 @@ var _ = Describe("Checking conditional directives", func() {
 			Directives: []*directive.Directive{{Kind: probe}},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups)
 
 		Expect(outcomes[0].Outcomes).To(ConsistOf(And(
 			HaveField("Label", Equal("a")),
@@ -89,7 +89,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups)
 
 		Expect(outcomes[0].Outcomes[0]).To(And(
 			HaveField("Label", Equal("s")),
@@ -110,7 +110,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
+		outcomes := engine.Check(ctx, groups)
 
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Skipped{}))
 		Expect(probe.checks).To(BeZero())
@@ -125,8 +125,8 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		outcomes := engine.Check(ctx, groups)
+		engine.Apply(groups, ctx, outcomes)
 
 		Expect(probe.applies).To(BeZero())
 	})

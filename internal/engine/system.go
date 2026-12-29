@@ -2,7 +2,6 @@ package engine
 
 import (
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
@@ -10,7 +9,7 @@ import (
 // SystemOps collects the system-scope operations this run's live
 // directives declare — the elevation preflight's input. `when`-skipped
 // groups and directives never force elevation.
-func SystemOps(ctx *runctx.Context, groups []*config.Group, env directive.Env) []elevate.SysOp {
+func SystemOps(ctx *runctx.Context, groups []*config.Group) []elevate.SysOp {
 	var ops []elevate.SysOp
 
 	for _, group := range groups {
@@ -23,7 +22,7 @@ func SystemOps(ctx *runctx.Context, groups []*config.Group, env directive.Env) [
 				continue
 			}
 
-			ops = append(ops, item.SystemOps(env)...)
+			ops = append(ops, item.SystemOps(ctx)...)
 		}
 	}
 

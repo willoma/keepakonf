@@ -14,7 +14,7 @@ import (
 var _ = Describe("Executing system operations", func() {
 	It("checks an unrestricted target locally while idle", func() {
 		missing := filepath.Join(GinkgoT().TempDir(), "missing")
-		system := elevate.Preflight(nil, false, false)
+		system := elevate.NewSystem(false)
 
 		defer system.Close()
 
@@ -38,12 +38,13 @@ var _ = Describe("Executing system operations", func() {
 			Expect(os.WriteFile(path, []byte("x"), 0o600)).To(Succeed())
 			Expect(os.Chmod(path, 0o000)).To(Succeed())
 
-			op := fullCopy(path)
-			system := elevate.Preflight([]elevate.SysOp{op}, false, false)
+			operation := fullCopy(path)
+			system := elevate.NewSystem(false)
+			system.Preflight([]elevate.SysOp{operation}, false)
 
 			defer system.Close()
 
-			Expect(system.Check(op)).To(And(
+			Expect(system.Check(operation)).To(And(
 				HaveField("Status", Equal(fsops.Failed)),
 				HaveField("Summary", And(
 					ContainSubstring("elevation unavailable"),
@@ -54,7 +55,7 @@ var _ = Describe("Executing system operations", func() {
 
 		It("reports an apply as not applied", func() {
 			op := fullCopy(filepath.Join(GinkgoT().TempDir(), "missing"))
-			system := elevate.Preflight(nil, false, false)
+			system := elevate.NewSystem(false)
 
 			defer system.Close()
 

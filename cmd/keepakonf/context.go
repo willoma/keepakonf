@@ -14,7 +14,7 @@ func newContextCommand() *cobra.Command {
 		Short: "Print the injected context vars and exit",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := runctx.New(cmd.Context())
+			ctx := runctx.New(cmd.Context(), false)
 
 			var missing []string
 

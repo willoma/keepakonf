@@ -12,8 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/directive"
-	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/version"
@@ -74,7 +72,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 	verbosity := runVerbosity(cmd)
 
-	ctx := runctx.New(cmd.Context())
+	ctx := runctx.New(cmd.Context(), stdinIsTerminal(cmd.InOrStdin()))
 
 	cfg, err := config.LoadFrom(ctx, cmd.ErrOrStderr())
 	if err != nil {
@@ -88,24 +86,19 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	home, err := config.TargetHome()
-	if err != nil {
-		//nolint:wrapcheck // TargetHome errors are sentinels with full context
-		return err
+	if ctx.Home == "" {
+		return runctx.ErrNoTargetHome
 	}
-
-	env := directive.Env{Home: home}
 
 	// Elevation preflight: the run prompts at most once, before any work
 	// (ADR-0002) — only when a check needs root or `-a` makes apply
 	// certain. Anything else spawns the helper lazily at apply time.
-	ops := engine.SystemOps(ctx, groups, env)
-	system := elevate.Preflight(ops, apply, stdinIsTerminal(cmd.InOrStdin()))
+	ops := engine.SystemOps(ctx, groups)
+	ctx.System.Preflight(ops, apply)
 
-	defer system.Close()
+	defer ctx.System.Close()
 
-	env.System = system
-	outcomes := engine.Check(ctx, groups, env)
+	outcomes := engine.Check(ctx, groups)
 
 	if engine.AllConform(outcomes) {
 		reportConformance(cmd, outcomes, verbosity)
@@ -124,7 +117,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return errDrifted
 	}
 
-	engine.Apply(groups, env, outcomes)
+	engine.Apply(groups, ctx, outcomes)
 	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes, verbosity)
 
 	if engine.AllConform(outcomes) {

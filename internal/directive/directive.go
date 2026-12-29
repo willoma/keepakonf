@@ -14,26 +14,16 @@ import (
 )
 
 type (
-	// Env is the context a directive's kind needs to check or apply it.
-	// Fields grow with the tickets that need them.
-	Env struct {
-		// Home is the target user's home directory.
-		Home string
-		// System executes system-scope operations — required for system
-		// targets, unused by user-scope ones.
-		System *elevate.System
-	}
-
 	// Kind is a directive's type-specific payload.
 	Kind interface {
-		Check(env Env) Verdict
-		Apply(env Env) error
+		Check(ctx *runctx.Context) Verdict
+		Apply(ctx *runctx.Context) error
 		// Describe returns the one-line identity for reports — what the
 		// directive manages.
-		Describe(env Env) string
+		Describe(ctx *runctx.Context) string
 		// SystemOps returns the system-scope operations the directive
 		// declares for this run — the elevation preflight's input.
-		SystemOps(env Env) []elevate.SysOp
+		SystemOps(ctx *runctx.Context) []elevate.SysOp
 	}
 
 	// Envelope is the directive envelope — inlined into each kind's

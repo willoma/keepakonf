@@ -15,7 +15,6 @@ import (
 )
 
 var _ = Describe("Collecting system operations", func() {
-	ctx := runctx.WithVars(context.Background(), "", map[string]string{"hostname": "desk"})
 	mode := fs.FileMode(0o600)
 
 	fileDirective := func(target directive.Target) *directive.Directive {
@@ -27,6 +26,7 @@ var _ = Describe("Collecting system operations", func() {
 
 	It("collects live system targets and skips home and conditional ones", func() {
 		home := GinkgoT().TempDir()
+		ctx := runctx.WithVars(context.Background(), home, "", map[string]string{"hostname": "desk"})
 		skippedGroup := fileDirective(directive.SystemTarget{Path: "/etc/skipped-group"})
 		skippedDirective := fileDirective(directive.SystemTarget{Path: "/etc/skipped-directive"})
 		skippedDirective.When = cond("{hostname: other}")
@@ -54,7 +54,7 @@ var _ = Describe("Collecting system operations", func() {
 			},
 		}
 
-		Expect(engine.SystemOps(ctx, groups, directive.Env{Home: home})).To(Equal([]elevate.SysOp{{
+		Expect(engine.SystemOps(ctx, groups)).To(Equal([]elevate.SysOp{{
 			Kind:    elevate.FullCopy,
 			Path:    "/etc/live",
 			Content: []byte("hi"),
@@ -63,11 +63,12 @@ var _ = Describe("Collecting system operations", func() {
 	})
 
 	It("returns no ops for a run of home targets", func() {
+		ctx := runctx.WithVars(context.Background(), GinkgoT().TempDir(), "", map[string]string{"hostname": "desk"})
 		groups := []*config.Group{{
 			Name:       "live",
 			Directives: []*directive.Directive{fileDirective(directive.HomeTarget{Rel: "sub/x"})},
 		}}
 
-		Expect(engine.SystemOps(ctx, groups, directive.Env{Home: GinkgoT().TempDir()})).To(BeEmpty())
+		Expect(engine.SystemOps(ctx, groups)).To(BeEmpty())
 	})
 })
