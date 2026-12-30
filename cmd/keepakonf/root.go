@@ -70,8 +70,6 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	noApply, _ := cmd.Flags().GetBool("no-apply")
 	patterns, _ := cmd.Flags().GetStringArray("group")
 
-	verbosity := runVerbosity(cmd)
-
 	ctx, err := runctx.New(cmd.Context(), stdinIsTerminal(cmd.InOrStdin()))
 	if err != nil {
 		//nolint:wrapcheck // ErrNoTargetHome is a sentinel with full context
@@ -90,6 +88,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
+	verbosity := runVerbosity(cmd)
 	run := engine.BuildRun(ctx, groups, verbosity)
 
 	if run.NeedsCheckElevation() {
