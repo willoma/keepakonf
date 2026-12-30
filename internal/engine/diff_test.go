@@ -17,7 +17,7 @@ import (
 func verboseReport(live *string, expected string) string {
 	GinkgoHelper()
 
-	run := &engine.Run{Groups: []engine.GroupState{{
+	run := &engine.Run{Verbosity: engine.Verbose, Groups: []engine.GroupState{{
 		Name: "g",
 		Directives: []engine.DirectiveState{{
 			Label: "/home/.x",
@@ -31,7 +31,7 @@ func verboseReport(live *string, expected string) string {
 
 	var report bytes.Buffer
 
-	engine.PrintReport(&report, run, engine.Verbose)
+	engine.PrintReport(&report, run)
 
 	return report.String()
 }

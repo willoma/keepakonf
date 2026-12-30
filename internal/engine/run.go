@@ -12,6 +12,9 @@ type (
 	// order, with `when` conditions evaluated, elevation needs collected
 	// and check/apply state attached.
 	Run struct {
+		// Verbosity selects how much of the report is printed.
+		Verbosity Verbosity
+		// Groups are the selected groups in run order.
 		Groups []GroupState
 	}
 
@@ -54,8 +57,8 @@ type (
 // BuildRun resolves the run's `when` conditions once and records each
 // live directive's elevation needs. Skipped directives stay in the run so
 // verbose reports keep listing them.
-func BuildRun(ctx *runctx.Context, groups []*config.Group) *Run {
-	run := &Run{Groups: make([]GroupState, 0, len(groups))}
+func BuildRun(ctx *runctx.Context, groups []*config.Group, verbosity Verbosity) *Run {
+	run := &Run{Verbosity: verbosity, Groups: make([]GroupState, 0, len(groups))}
 
 	for _, group := range groups {
 		groupActive := group.When.Matches(ctx)

@@ -39,7 +39,7 @@ func (kind stubKind) Needs(*runctx.Context) elevate.Needs     { return kind.need
 func runFor(ctx *runctx.Context, groups []*config.Group) *engine.Run {
 	GinkgoHelper()
 
-	run := engine.BuildRun(ctx, groups)
+	run := engine.BuildRun(ctx, groups, engine.Normal)
 	engine.Check(ctx, run)
 
 	return run
@@ -138,7 +138,7 @@ var _ = Describe("Reporting conformance", func() {
 
 var _ = Describe("Printing the report", func() {
 	It("groups non-conforming directives under their group name in run order", func() {
-		run := &engine.Run{Groups: []engine.GroupState{
+		run := &engine.Run{Verbosity: engine.Normal, Groups: []engine.GroupState{
 			{Name: "a", Directives: []engine.DirectiveState{
 				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 				{Label: "/home/.y", Verdict: directive.Failed{Message: "/home/.y is a directory"}},
@@ -150,7 +150,7 @@ var _ = Describe("Printing the report", func() {
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, run, engine.Normal)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal(
 			"a:\n" +
@@ -162,7 +162,7 @@ var _ = Describe("Printing the report", func() {
 	})
 
 	It("hides conforming directives and groups", func() {
-		run := &engine.Run{Groups: []engine.GroupState{
+		run := &engine.Run{Verbosity: engine.Normal, Groups: []engine.GroupState{
 			{Name: "hidden", Directives: []engine.DirectiveState{
 				{Label: "/home/.ok", Verdict: directive.Conforms{}},
 				{Label: "/home/.skipped", Verdict: directive.Skipped{}},
@@ -175,13 +175,13 @@ var _ = Describe("Printing the report", func() {
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, run, engine.Normal)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal("shown:\n  /home/.x: missing\n"))
 	})
 
 	It("lists conforming and skipped directives at verbose verbosity", func() {
-		run := &engine.Run{Groups: []engine.GroupState{
+		run := &engine.Run{Verbosity: engine.Verbose, Groups: []engine.GroupState{
 			{Name: "a", Directives: []engine.DirectiveState{
 				{Label: "/home/.ok", Verdict: directive.Conforms{}},
 				{Label: "/home/.s", Verdict: directive.Skipped{}},
@@ -191,7 +191,7 @@ var _ = Describe("Printing the report", func() {
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, run, engine.Verbose)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal(
 			"a:\n" +
@@ -202,7 +202,7 @@ var _ = Describe("Printing the report", func() {
 	})
 
 	It("prints only failed directives at quiet verbosity", func() {
-		run := &engine.Run{Groups: []engine.GroupState{
+		run := &engine.Run{Verbosity: engine.Quiet, Groups: []engine.GroupState{
 			{Name: "a", Directives: []engine.DirectiveState{
 				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 				{Label: "/home/.y", Verdict: directive.Failed{Message: "boom"}},
@@ -214,7 +214,7 @@ var _ = Describe("Printing the report", func() {
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, run, engine.Quiet)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal("a:\n  /home/.y: error: boom\n"))
 	})

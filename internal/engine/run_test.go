@@ -55,7 +55,7 @@ var _ = Describe("Building the run plan", func() {
 			},
 		}
 
-		run := engine.BuildRun(ctx, groups)
+		run := engine.BuildRun(ctx, groups, engine.Normal)
 
 		Expect(run.Groups).To(Equal([]engine.GroupState{
 			{
@@ -97,7 +97,7 @@ var _ = Describe("Building the run plan", func() {
 				skipped,
 				needsDirective("live", directive.Conforms{}, elevate.Needs{Check: true}),
 			},
-		}})
+		}}, engine.Normal)
 
 		Expect(run.NeedsCheckElevation()).To(BeTrue())
 	})

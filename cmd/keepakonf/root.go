@@ -90,7 +90,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	run := engine.BuildRun(ctx, groups)
+	run := engine.BuildRun(ctx, groups, verbosity)
 
 	if run.NeedsCheckElevation() {
 		ctx.System.Start(ctx)
@@ -106,12 +106,12 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	}
 
 	if engine.AllConform(run) {
-		reportConformance(cmd, run, verbosity)
+		reportConformance(cmd, run)
 
 		return nil
 	}
 
-	engine.PrintReport(cmd.OutOrStdout(), run, verbosity)
+	engine.PrintReport(cmd.OutOrStdout(), run)
 
 	if !shouldApply(cmd, apply, noApply) {
 		return errDrifted
@@ -121,7 +121,7 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		ctx.System.Start(ctx)
 	}
 
-	return applyDrift(cmd, ctx, run, verbosity)
+	return applyDrift(cmd, ctx, run)
 }
 
 // shouldApply decides whether the run applies drift: --apply always does,
@@ -143,7 +143,6 @@ func applyDrift(
 	cmd *cobra.Command,
 	ctx *runctx.Context,
 	run *engine.Run,
-	verbosity engine.Verbosity,
 ) error {
 	engine.Apply(ctx, run)
 
@@ -152,7 +151,7 @@ func applyDrift(
 		return err
 	}
 
-	engine.PrintVerdicts(cmd.OutOrStdout(), run, verbosity)
+	engine.PrintVerdicts(cmd.OutOrStdout(), run)
 
 	if engine.AllConform(run) {
 		return nil
@@ -179,14 +178,14 @@ func runVerbosity(cmd *cobra.Command) engine.Verbosity {
 // reportConformance prints an all-conform run: the verbose report lists
 // conforming directives, Normal prints the one-line summary and Quiet
 // prints nothing.
-func reportConformance(cmd *cobra.Command, run *engine.Run, verbosity engine.Verbosity) {
-	if verbosity == engine.Verbose {
-		engine.PrintReport(cmd.OutOrStdout(), run, verbosity)
+func reportConformance(cmd *cobra.Command, run *engine.Run) {
+	if run.Verbosity == engine.Verbose {
+		engine.PrintReport(cmd.OutOrStdout(), run)
 
 		return
 	}
 
-	if verbosity != engine.Quiet {
+	if run.Verbosity != engine.Quiet {
 		cmd.Println("everything conforms")
 	}
 }

@@ -92,15 +92,15 @@ func isDrifted(verdict directive.Verdict) bool {
 // listed under the group name. Untouched groups are hidden at Normal;
 // Quiet keeps only failures and halted groups, Verbose lists every
 // directive plus content diffs.
-func PrintVerdicts(w io.Writer, run *Run, verbosity Verbosity) {
+func PrintVerdicts(w io.Writer, run *Run) {
 	for _, group := range run.Groups {
-		if verbosity == Quiet {
+		if run.Verbosity == Quiet {
 			group.writeQuietVerdict(w)
 
 			continue
 		}
 
-		group.writeVerdict(w, verbosity)
+		group.writeVerdict(w, run.Verbosity)
 	}
 }
 

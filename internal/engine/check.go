@@ -31,9 +31,9 @@ func Check(ctx *runctx.Context, run *Run) {
 // run order and filtered by verbosity — Normal hides conforming and
 // skipped directives and conforming groups, Verbose lists everything
 // plus content diffs, Quiet prints errors only.
-func PrintReport(w io.Writer, run *Run, verbosity Verbosity) {
+func PrintReport(w io.Writer, run *Run) {
 	for index := range run.Groups {
-		run.Groups[index].writeReport(w, verbosity)
+		run.Groups[index].writeReport(w, run.Verbosity)
 	}
 }
 
