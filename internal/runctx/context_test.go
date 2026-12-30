@@ -209,7 +209,8 @@ var _ = Describe("Looking up a context var", func() {
 var _ = Describe("Gathering context vars", func() {
 	Context("when run on a real system", func() {
 		It("returns a value for every var", func() {
-			ctx := runctx.New(context.Background(), false)
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(err).NotTo(HaveOccurred())
 
 			for _, name := range []string{
 				"hostname", "os", "arch", "distrib", "family", "version", "codename",

@@ -33,17 +33,12 @@ func targetHome() string {
 }
 
 // confdir returns the config directory: $XDG_CONFIG_HOME/keepakonf when
-// set to an absolute path, else <home>/.config/keepakonf; empty when
-// neither is usable. Relative XDG_CONFIG_HOME values are ignored per the
-// spec.
+// set to an absolute path, else <home>/.config/keepakonf. Relative
+// XDG_CONFIG_HOME values are ignored per the spec.
 func confdir(home string) string {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
 		return filepath.Join(dir, "keepakonf")
 	}
 
-	if home != "" {
-		return filepath.Join(home, ".config", "keepakonf")
-	}
-
-	return ""
+	return filepath.Join(home, ".config", "keepakonf")
 }

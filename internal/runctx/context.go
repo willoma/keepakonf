@@ -47,10 +47,13 @@ const (
 
 // New builds a run context over ctx: the effective account's home and
 // config directory, an idle System, and the injected context vars
-// gathered from the standard system files. An unresolvable home or
-// confdir stays empty.
-func New(ctx context.Context, interactive bool) *Context {
+// gathered from the standard system files. A missing home directory is
+// ErrNoTargetHome.
+func New(ctx context.Context, interactive bool) (*Context, error) {
 	home := targetHome()
+	if home == "" {
+		return nil, ErrNoTargetHome
+	}
 
 	return &Context{
 		ctx:     ctx,
@@ -58,7 +61,7 @@ func New(ctx context.Context, interactive bool) *Context {
 		Confdir: confdir(home),
 		System:  client.NewSystem(interactive),
 		vars:    gatherVars(procHostname, etcOSRelease, libOSRelease),
-	}
+	}, nil
 }
 
 // NewFrom builds a run context over ctx for an explicit home and confdir,

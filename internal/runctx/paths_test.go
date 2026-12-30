@@ -34,7 +34,8 @@ var _ = Describe("Resolving the target home", func() {
 			home := GinkgoT().TempDir()
 			GinkgoT().Setenv("KEEPAKONF_HOME", home)
 
-			ctx := runctx.New(context.Background(), false)
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(ctx.Home).To(Equal(home))
 		})
@@ -47,19 +48,20 @@ var _ = Describe("Resolving the target home", func() {
 			account, err := user.LookupId(strconv.Itoa(os.Geteuid()))
 			Expect(err).NotTo(HaveOccurred())
 
-			ctx := runctx.New(context.Background(), false)
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(ctx.Home).To(Equal(account.HomeDir))
 		})
 	})
 
 	Context("when KEEPAKONF_HOME is relative", func() {
-		It("leaves home empty", func() {
+		It("returns ErrNoTargetHome", func() {
 			GinkgoT().Setenv("KEEPAKONF_HOME", "relative/dir")
 
-			ctx := runctx.New(context.Background(), false)
-
-			Expect(ctx.Home).To(BeEmpty())
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(ctx).To(BeNil())
+			Expect(err).To(MatchError(runctx.ErrNoTargetHome))
 		})
 	})
 })
@@ -71,7 +73,8 @@ var _ = Describe("Resolving the config directory", func() {
 			GinkgoT().Setenv("XDG_CONFIG_HOME", xdg)
 			GinkgoT().Setenv("KEEPAKONF_HOME", home)
 
-			ctx := runctx.New(context.Background(), false)
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(ctx.Confdir).To(Equal(filepath.Join(xdg, "keepakonf")))
 		})
@@ -83,7 +86,8 @@ var _ = Describe("Resolving the config directory", func() {
 			GinkgoT().Setenv("XDG_CONFIG_HOME", "")
 			GinkgoT().Setenv("KEEPAKONF_HOME", home)
 
-			ctx := runctx.New(context.Background(), false)
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(ctx.Confdir).To(Equal(filepath.Join(home, ".config", "keepakonf")))
 		})
@@ -95,20 +99,21 @@ var _ = Describe("Resolving the config directory", func() {
 			GinkgoT().Setenv("XDG_CONFIG_HOME", "relative/dir")
 			GinkgoT().Setenv("KEEPAKONF_HOME", home)
 
-			ctx := runctx.New(context.Background(), false)
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(ctx.Confdir).To(Equal(filepath.Join(home, ".config", "keepakonf")))
 		})
 	})
 
-	Context("when neither is usable", func() {
-		It("leaves confdir empty", func() {
+	Context("when no home is usable", func() {
+		It("returns ErrNoTargetHome", func() {
 			GinkgoT().Setenv("XDG_CONFIG_HOME", "relative/dir")
 			GinkgoT().Setenv("KEEPAKONF_HOME", "relative/dir")
 
-			ctx := runctx.New(context.Background(), false)
-
-			Expect(ctx.Confdir).To(BeEmpty())
+			ctx, err := runctx.New(context.Background(), false)
+			Expect(ctx).To(BeNil())
+			Expect(err).To(MatchError(runctx.ErrNoTargetHome))
 		})
 	})
 })

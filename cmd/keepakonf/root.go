@@ -72,7 +72,11 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 	verbosity := runVerbosity(cmd)
 
-	ctx := runctx.New(cmd.Context(), stdinIsTerminal(cmd.InOrStdin()))
+	ctx, err := runctx.New(cmd.Context(), stdinIsTerminal(cmd.InOrStdin()))
+	if err != nil {
+		//nolint:wrapcheck // ErrNoTargetHome is a sentinel with full context
+		return err
+	}
 
 	cfg, err := config.LoadFrom(ctx, cmd.ErrOrStderr())
 	if err != nil {
@@ -84,10 +88,6 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		//nolint:wrapcheck // config errors carry their own location context
 		return err
-	}
-
-	if ctx.Home == "" {
-		return runctx.ErrNoTargetHome
 	}
 
 	// Elevation preflight: the run prompts at most once, before any work
