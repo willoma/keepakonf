@@ -36,7 +36,7 @@ func (kind *probeKind) Apply(*runctx.Context) error {
 
 func (kind *probeKind) Describe(*runctx.Context) string { return kind.label }
 
-func (kind *probeKind) SystemOps(*runctx.Context) []elevate.SysOp { return nil }
+func (kind *probeKind) Needs(*runctx.Context) elevate.Needs { return elevate.Needs{} }
 
 // cond parses a `when` condition from its YAML text.
 func cond(text string) *when.Cond {
@@ -68,7 +68,7 @@ var _ = Describe("Checking conditional directives", func() {
 			Directives: []*directive.Directive{{Kind: probe}},
 		}}
 
-		outcomes := engine.Check(ctx, groups)
+		_, outcomes := planFor(ctx, groups)
 
 		Expect(outcomes[0].Outcomes).To(ConsistOf(And(
 			HaveField("Label", Equal("a")),
@@ -89,7 +89,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups)
+		_, outcomes := planFor(ctx, groups)
 
 		Expect(outcomes[0].Outcomes[0]).To(And(
 			HaveField("Label", Equal("s")),
@@ -110,7 +110,7 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups)
+		_, outcomes := planFor(ctx, groups)
 
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Skipped{}))
 		Expect(probe.checks).To(BeZero())
@@ -125,8 +125,8 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups)
-		engine.Apply(groups, ctx, outcomes)
+		plan, outcomes := planFor(ctx, groups)
+		engine.Apply(ctx, plan, outcomes)
 
 		Expect(probe.applies).To(BeZero())
 	})

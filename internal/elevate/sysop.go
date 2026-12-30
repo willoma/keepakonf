@@ -22,6 +22,13 @@ type (
 		Content []byte
 		Mode    *fs.FileMode
 	}
+
+	// Needs reports whether a directive needs elevation for its check or
+	// apply.
+	Needs struct {
+		Check bool
+		Apply bool
+	}
 )
 
 const (
@@ -30,16 +37,22 @@ const (
 	FullCopy SysOpKind = "full_copy"
 )
 
-// CheckNeedsRoot reports whether the unprivileged parent cannot determine
-// the target's state — such a check elevates. An absent or readable
-// target never does (ADR-0002's restricted-read rule).
-func (operation SysOp) CheckNeedsRoot() bool {
-	_, err := os.ReadFile(operation.Path)
+// ReadNeedsRoot reports whether path cannot be read unprivileged — such a
+// check elevates. An absent or readable target never does (ADR-0002's
+// restricted-read rule).
+func ReadNeedsRoot(path string) bool {
+	_, err := os.ReadFile(path) //nolint:gosec // G304: path is the managed target being checked
 	if err == nil {
 		return false
 	}
 
 	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// CheckNeedsRoot reports whether the unprivileged parent cannot determine
+// the target's state — such a check elevates.
+func (operation SysOp) CheckNeedsRoot() bool {
+	return ReadNeedsRoot(operation.Path)
 }
 
 // Describe returns the op's identity for degraded reports — what the user

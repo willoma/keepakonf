@@ -21,9 +21,9 @@ type (
 		// Describe returns the one-line identity for reports — what the
 		// directive manages.
 		Describe(ctx *runctx.Context) string
-		// SystemOps returns the system-scope operations the directive
-		// declares for this run — the elevation preflight's input.
-		SystemOps(ctx *runctx.Context) []elevate.SysOp
+		// Needs reports whether the directive needs elevation for its
+		// check or apply.
+		Needs(ctx *runctx.Context) elevate.Needs
 	}
 
 	// Envelope is the directive envelope — inlined into each kind's

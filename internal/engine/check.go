@@ -4,57 +4,34 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
 
-// Check checks every directive in every group — errors never abort the
-// survey. `when`-conditioned groups and directives are skipped without
-// being checked: the group's `when` and each directive's `when` conjoin.
-func Check(ctx *runctx.Context, groups []*config.Group) []GroupOutcome {
-	outcomes := make([]GroupOutcome, 0, len(groups))
+// Check checks every directive in the plan — errors never abort the
+// survey. Skipped directives are recorded as skipped without being
+// checked.
+func Check(ctx *runctx.Context, plan Plan) []GroupOutcome {
+	outcomes := make([]GroupOutcome, 0, len(plan.Groups))
 
-	for _, group := range groups {
-		outcomes = append(outcomes, GroupOutcome{
-			Name:     group.Name,
-			Outcomes: checkGroup(ctx, group),
-		})
+	for _, group := range plan.Groups {
+		groupOutcomes := make([]DirectiveOutcome, 0, len(group.Directives))
+
+		for _, item := range group.Directives {
+			outcome := DirectiveOutcome{Label: item.Label}
+			if item.Skipped {
+				outcome.Verdict = directive.Skipped{}
+			} else {
+				outcome.Verdict = item.Directive.Check(ctx)
+			}
+
+			groupOutcomes = append(groupOutcomes, outcome)
+		}
+
+		outcomes = append(outcomes, GroupOutcome{Name: group.Name, Outcomes: groupOutcomes})
 	}
 
 	return outcomes
-}
-
-// checkGroup checks one group's directives in declared order.
-func checkGroup(ctx *runctx.Context, group *config.Group) []DirectiveOutcome {
-	groupActive := group.When.Matches(ctx)
-	outcomes := make([]DirectiveOutcome, 0, len(group.Directives))
-
-	for _, item := range group.Directives {
-		outcomes = append(outcomes, checkDirective(ctx, item, groupActive))
-	}
-
-	return outcomes
-}
-
-// checkDirective checks one directive unless its own or its group's
-// `when` condition excludes it — a skipped directive is never checked.
-func checkDirective(
-	ctx *runctx.Context,
-	item *directive.Directive,
-	groupActive bool,
-) DirectiveOutcome {
-	outcome := DirectiveOutcome{Label: item.Describe(ctx)}
-
-	if !groupActive || !item.When.Matches(ctx) {
-		outcome.Verdict = directive.Skipped{}
-
-		return outcome
-	}
-
-	outcome.Verdict = item.Check(ctx)
-
-	return outcome
 }
 
 // PrintReport prints the drift report: directives grouped by group in

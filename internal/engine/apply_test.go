@@ -43,7 +43,7 @@ func (kind *scriptedKind) Apply(*runctx.Context) error {
 
 func (kind *scriptedKind) Describe(*runctx.Context) string { return kind.label }
 
-func (kind *scriptedKind) SystemOps(*runctx.Context) []elevate.SysOp { return nil }
+func (kind *scriptedKind) Needs(*runctx.Context) elevate.Needs { return elevate.Needs{} }
 
 // scriptedGroup builds a group of scripted directives in order.
 func scriptedGroup(name string, kinds ...*scriptedKind) *config.Group {
@@ -81,8 +81,9 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", first, second, third)}
 
-		outcomes := engine.Check(testRunCtx(), groups)
-		engine.Apply(groups, testRunCtx(), outcomes)
+		ctx := testRunCtx()
+		plan, outcomes := planFor(ctx, groups)
+		engine.Apply(ctx, plan, outcomes)
 
 		Expect(log).To(Equal([]string{"a", "b"}))
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Conforms{}))
@@ -104,8 +105,9 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
 
-		outcomes := engine.Check(testRunCtx(), groups)
-		engine.Apply(groups, testRunCtx(), outcomes)
+		ctx := testRunCtx()
+		plan, outcomes := planFor(ctx, groups)
+		engine.Apply(ctx, plan, outcomes)
 
 		Expect(log).To(BeEmpty())
 		Expect(drifted.applies).To(BeZero())
@@ -136,8 +138,9 @@ var _ = Describe("Applying drifted directives", func() {
 			scriptedGroup("s", sibling),
 		}
 
-		outcomes := engine.Check(testRunCtx(), groups)
-		engine.Apply(groups, testRunCtx(), outcomes)
+		ctx := testRunCtx()
+		plan, outcomes := planFor(ctx, groups)
+		engine.Apply(ctx, plan, outcomes)
 
 		Expect(log).To(Equal([]string{"a", "c"}))
 		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Failed{Message: "permission denied"}))

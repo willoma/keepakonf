@@ -90,15 +90,16 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Elevation preflight: the run prompts at most once, before any work
-	// (ADR-0002) — only when a check needs root or `-a` makes apply
-	// certain. Anything else spawns the helper lazily at apply time.
-	ops := engine.SystemOps(ctx, groups)
-	ctx.System.Preflight(ctx, ops, apply)
+	plan := engine.BuildPlan(ctx, groups)
+	needsCheck := plan.NeedsCheckElevation()
+
+	if needsCheck {
+		ctx.System.Start(ctx)
+	}
 
 	defer ctx.System.Close()
 
-	outcomes := engine.Check(ctx, groups)
+	outcomes := engine.Check(ctx, plan)
 
 	if err := ctx.Err(); err != nil {
 		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
@@ -113,16 +114,42 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 
 	engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
 
-	doApply := apply
-	if !doApply && !noApply && stdinIsTerminal(cmd.InOrStdin()) {
-		doApply = promptApply(cmd)
-	}
-
-	if !doApply {
+	if !shouldApply(cmd, apply, noApply) {
 		return errDrifted
 	}
 
-	engine.Apply(groups, ctx, outcomes)
+	return applyDrift(cmd, ctx, plan, outcomes, verbosity, needsCheck)
+}
+
+// shouldApply decides whether the run applies drift: --apply always does,
+// --no-apply or a non-TTY never does, and a TTY asks.
+func shouldApply(cmd *cobra.Command, apply, noApply bool) bool {
+	if apply {
+		return true
+	}
+
+	if noApply || !stdinIsTerminal(cmd.InOrStdin()) {
+		return false
+	}
+
+	return promptApply(cmd)
+}
+
+// applyDrift elevates when needed, applies the plan and reports the
+// post-apply verdict.
+func applyDrift(
+	cmd *cobra.Command,
+	ctx *runctx.Context,
+	plan engine.Plan,
+	outcomes []engine.GroupOutcome,
+	verbosity engine.Verbosity,
+	needsCheck bool,
+) error {
+	if !needsCheck && plan.NeedsApplyElevation(outcomes) {
+		ctx.System.Start(ctx)
+	}
+
+	engine.Apply(ctx, plan, outcomes)
 
 	if err := ctx.Err(); err != nil {
 		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check

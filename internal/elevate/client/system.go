@@ -32,19 +32,15 @@ const (
 )
 
 // NewSystem creates an idle System for the run — Decide and interactive
-// are known at start; nothing spawns until Preflight or the first apply.
+// are known at start; nothing spawns until Start or the first apply.
 func NewSystem(interactive bool) *System {
 	return &System{elevation: Decide(), interactive: interactive, state: stateIdle}
 }
 
-// Preflight elevates before any work when a declared op's check needs
-// root or the run certainly applies (ADR-0002). Otherwise stay idle —
-// checks probe locally and the helper spawns on first apply.
-func (system *System) Preflight(ctx context.Context, ops []elevate.SysOp, willApply bool) {
-	if NeedFor(ops, willApply) != NeedNone {
-		//nolint:errcheck // the failure is recorded on the System as Down
-		_, _ = system.ensure(ctx)
-	}
+// Start spawns the helper now; a failure is recorded as Down (sticky).
+func (system *System) Start(ctx context.Context) {
+	//nolint:errcheck // the failure is recorded on the System as Down
+	_, _ = system.ensure(ctx)
 }
 
 // Check checks one system op — locally when the read is unrestricted and

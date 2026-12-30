@@ -91,14 +91,18 @@ func (file *File) Apply(ctx *runctx.Context) error {
 	return fsops.ApplyTarget(file.Target.abs(ctx.Home), file.Content, file.Mode)
 }
 
-// SystemOps declares the system-scope operation for a system target —
-// none for user scope.
-func (file *File) SystemOps(ctx *runctx.Context) []elevate.SysOp {
-	if _, system := file.Target.(SystemTarget); !system {
-		return nil
+// Needs reports whether the file needs elevation: system targets need
+// root to apply, and to check when the target's read is restricted.
+func (file *File) Needs(_ *runctx.Context) elevate.Needs {
+	target, system := file.Target.(SystemTarget)
+	if !system {
+		return elevate.Needs{}
 	}
 
-	return []elevate.SysOp{file.systemOp(ctx)}
+	return elevate.Needs{
+		Check: elevate.ReadNeedsRoot(target.Path),
+		Apply: true,
+	}
 }
 
 // systemOp builds the full-copy operation a system target becomes.

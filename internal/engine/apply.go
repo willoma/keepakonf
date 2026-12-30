@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
@@ -13,8 +12,8 @@ import (
 // whole or not at all: a directive that couldn't be checked blocks the
 // group untouched, and an apply failure aborts the rest of the group.
 // Sibling groups still apply. Mutated directives are re-checked.
-func Apply(groups []*config.Group, ctx *runctx.Context, outcomes []GroupOutcome) {
-	for index, group := range groups {
+func Apply(ctx *runctx.Context, plan Plan, outcomes []GroupOutcome) {
+	for index, group := range plan.Groups {
 		if ctx.Err() != nil {
 			return
 		}
@@ -24,7 +23,7 @@ func Apply(groups []*config.Group, ctx *runctx.Context, outcomes []GroupOutcome)
 }
 
 // applyGroup applies one group's drifted directives.
-func applyGroup(group *config.Group, ctx *runctx.Context, outcome *GroupOutcome) {
+func applyGroup(group GroupPlan, ctx *runctx.Context, outcome *GroupOutcome) {
 	if message, found := blockedBy(outcome.Outcomes); found {
 		outcome.stopped = &halt{blocked: true, message: message}
 
@@ -37,7 +36,7 @@ func applyGroup(group *config.Group, ctx *runctx.Context, outcome *GroupOutcome)
 			continue
 		}
 
-		if err := group.Directives[index].Apply(ctx); err != nil {
+		if err := group.Directives[index].Directive.Apply(ctx); err != nil {
 			current.Verdict = directive.Failed{Message: err.Error()}
 			outcome.stopped = &halt{message: err.Error()}
 
@@ -50,7 +49,7 @@ func applyGroup(group *config.Group, ctx *runctx.Context, outcome *GroupOutcome)
 	for index := range outcome.Outcomes {
 		current := &outcome.Outcomes[index]
 		if current.mutated {
-			current.Verdict = group.Directives[index].Check(ctx)
+			current.Verdict = group.Directives[index].Directive.Check(ctx)
 		}
 	}
 }

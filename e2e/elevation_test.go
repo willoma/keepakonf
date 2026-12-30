@@ -41,6 +41,44 @@ var _ = Describe("Running system-scope directives", func() {
 		Expect(fileMode(target)).To(Equal(fs.FileMode(0o600)))
 	})
 
+	It("never elevates for a conforming system directive", func() {
+		root := GinkgoT().TempDir()
+		target := filepath.Join(root, "etc", "foo.conf")
+		Expect(os.MkdirAll(filepath.Dir(target), 0o755)).To(Succeed())
+		Expect(os.WriteFile(target, []byte("hi"), 0o644)).To(Succeed())
+		writeConfig(root,
+			"keepakonf.yaml", "",
+			"sys.yaml", fileGroup(target, "hi"),
+		)
+
+		fakes := sudoOnlyDir()
+		GinkgoT().Setenv("PATH", fakes)
+
+		session := runKeepakonfIn(root, 0, "-a")
+		Expect(session).To(HaveField("Out.Contents()", ContainSubstring("everything conforms")))
+		Expect(filepath.Join(fakes, "argv.log")).NotTo(BeAnExistingFile())
+	})
+
+	It("never elevates for user-scope drift beside a conforming system directive", func() {
+		root := GinkgoT().TempDir()
+		target := filepath.Join(root, "etc", "foo.conf")
+		Expect(os.MkdirAll(filepath.Dir(target), 0o755)).To(Succeed())
+		Expect(os.WriteFile(target, []byte("hi"), 0o644)).To(Succeed())
+		writeConfig(root,
+			"keepakonf.yaml", "",
+			"sys.yaml", fileGroup(target, "hi"),
+			"a.yaml", fileGroup(".x", "hi"),
+		)
+
+		fakes := sudoOnlyDir()
+		GinkgoT().Setenv("PATH", fakes)
+
+		session := runKeepakonfIn(root, 0, "-a")
+		Expect(session).To(HaveField("Out.Contents()", ContainSubstring("a: converged")))
+		Expect(os.ReadFile(filepath.Join(root, ".x"))).To(Equal([]byte("hi")))
+		Expect(filepath.Join(fakes, "argv.log")).NotTo(BeAnExistingFile())
+	})
+
 	It("reports elevation unavailable when applying with no front-end", func() {
 		if os.Geteuid() == 0 {
 			Skip("root spawns the helper directly")

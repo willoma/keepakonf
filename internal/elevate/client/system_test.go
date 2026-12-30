@@ -13,6 +13,15 @@ import (
 	"github.com/willoma/keepakonf/internal/fsops"
 )
 
+// fullCopy builds a full-copy op writing "x" at path.
+func fullCopy(path string) elevate.SysOp {
+	return elevate.SysOp{
+		Kind:    elevate.FullCopy,
+		Path:    path,
+		Content: []byte("x"),
+	}
+}
+
 var _ = Describe("Executing system operations", func() {
 	It("reports cancellation without spawning a helper", func() {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -58,7 +67,7 @@ var _ = Describe("Executing system operations", func() {
 
 			operation := fullCopy(path)
 			system := client.NewSystem(false)
-			system.Preflight(context.Background(), []elevate.SysOp{operation}, false)
+			system.Start(context.Background())
 
 			defer system.Close()
 
