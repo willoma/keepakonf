@@ -15,7 +15,9 @@ import (
 // front-ends.
 func availableFunc(available []client.Frontend) func(client.Frontend) bool {
 	return func(frontend client.Frontend) bool {
-		return slices.Contains(available, frontend)
+		return slices.ContainsFunc(available, func(candidate client.Frontend) bool {
+			return candidate.Program() == frontend.Program()
+		})
 	}
 }
 

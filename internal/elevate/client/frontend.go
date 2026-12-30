@@ -1,7 +1,6 @@
 package client
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -9,7 +8,10 @@ import (
 type (
 	// Frontend is an elevation front-end — the setuid or polkit tool that
 	// spawns the helper as root. Probed in ADR-0002 order.
-	Frontend int
+	Frontend struct {
+		program string
+		flags   []string
+	}
 
 	// ElevationKind classifies how a run can spawn its system helper.
 	ElevationKind int
@@ -22,15 +24,6 @@ type (
 )
 
 const (
-	// Pkexec is the polkit elevation front-end.
-	Pkexec Frontend = 1
-	// Sudo is the sudo elevation front-end.
-	Sudo Frontend = 2
-	// Doas is the doas elevation front-end.
-	Doas Frontend = 3
-	// Run0 is the run0 elevation front-end.
-	Run0 Frontend = 4
-
 	// ElevationDirect means already root (`sudo keepakonf`, a root
 	// session) — the helper spawns directly and user scope still follows
 	// the effective uid (ADR-0003).
@@ -42,37 +35,29 @@ const (
 	ElevationUnavailable ElevationKind = 3
 )
 
+//nolint:gochecknoglobals // read-only front-end definitions
+var (
+	// Pkexec is the polkit elevation front-end.
+	Pkexec = Frontend{program: "pkexec", flags: []string{"--disable-internal-agent"}}
+	// Sudo is the sudo elevation front-end.
+	Sudo = Frontend{program: "sudo", flags: []string{"-n"}}
+	// Doas is the doas elevation front-end.
+	Doas = Frontend{program: "doas", flags: []string{"-n"}}
+	// Run0 is the run0 elevation front-end.
+	Run0 = Frontend{program: "run0", flags: []string{"--no-ask-password"}}
+)
+
 // Program returns the front-end's executable name — also its display
 // name.
 func (frontend Frontend) Program() string {
-	switch frontend {
-	case Pkexec:
-		return "pkexec"
-	case Sudo:
-		return "sudo"
-	case Doas:
-		return "doas"
-	case Run0:
-		return "run0"
-	}
-
-	panic(fmt.Sprintf("elevate: unknown front-end %d", frontend))
+	return frontend.program
 }
 
 // failFastArgs returns the flags making the front-end fail fast instead
 // of blocking on a credential prompt — non-interactive runs probe, never
 // hang.
 func (frontend Frontend) failFastArgs() []string {
-	switch frontend {
-	case Pkexec:
-		return []string{"--disable-internal-agent"}
-	case Sudo, Doas:
-		return []string{"-n"}
-	case Run0:
-		return []string{"--no-ask-password"}
-	}
-
-	panic(fmt.Sprintf("elevate: unknown front-end %d", frontend))
+	return frontend.flags
 }
 
 // FirstOnPath returns the first front-end on PATH, in probe order — the
@@ -85,7 +70,7 @@ func FirstOnPath() (Frontend, bool) {
 		}
 	}
 
-	return 0, false
+	return Frontend{}, false
 }
 
 // OnPath reports whether program is an executable file on PATH.

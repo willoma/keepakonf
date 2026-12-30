@@ -78,7 +78,7 @@ func SpawnWith(ctx context.Context, exe string, elevation Elevation, interactive
 
 	// The first successful pkexec elevation installs the named action —
 	// descriptive prompts and `_keep` caching next time. Best-effort.
-	if elevation.Kind == ElevationVia && elevation.Frontend == Pkexec {
+	if elevation.Kind == ElevationVia && elevation.Frontend.program == Pkexec.program {
 		//nolint:errcheck // best-effort policy install
 		_, _ = helper.InstallPolicy(ctx)
 	}
