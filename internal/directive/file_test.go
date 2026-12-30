@@ -145,8 +145,6 @@ var _ = Describe("Parsing a file directive", func() {
 		Entry("rejects 'fields'", "fields"),
 		Entry("rejects 'lines'", "lines"),
 		Entry("rejects 'block'", "block"),
-		Entry("rejects 'user'", "user"),
-		Entry("rejects 'group'", "group"),
 		Entry("rejects 'bogus'", "bogus"),
 		Entry("rejects 'depends'", "depends"),
 		Entry("rejects 'defaults'", "defaults"),

@@ -31,6 +31,7 @@ var _ = Describe("Encoding helper messages", func() {
 				Path:    "/etc/motd",
 				Content: []byte("hi"),
 				Mode:    new(fs.FileMode(0o644)),
+				Owner:   &elevate.Owner{UID: new(uint32), GID: new(uint32)},
 			},
 		}),
 		Entry("a full-copy apply without a mode", elevate.Message{

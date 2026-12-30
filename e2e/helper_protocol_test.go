@@ -47,6 +47,29 @@ var _ = Describe("Serving the system helper protocol", func() {
 		Expect(helper.finish()).To(BeZero())
 	})
 
+	It("chowns an owned apply's file and created parents", func() {
+		dir := GinkgoT().TempDir()
+		target := filepath.Join(dir, "sub", "owned")
+		uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+		operation := fullCopy(target, "x", nil)
+		operation.Owner = &elevate.Owner{UID: &uid, GID: &gid}
+		helper := startHelper()
+
+		helper.send(elevate.Message{Kind: elevate.ApplyKind, ID: 1, Op: &operation})
+		Expect(helper.receive()).To(And(
+			HaveField("Kind", Equal(elevate.AppliedKind)),
+			HaveField("Error", BeEmpty()),
+		))
+
+		for _, path := range []string{filepath.Join(dir, "sub"), target} {
+			ownerUID, ownerGID := ownerIDs(path)
+			Expect(ownerUID).To(Equal(uid), path)
+			Expect(ownerGID).To(Equal(gid), path)
+		}
+
+		Expect(helper.finish()).To(BeZero())
+	})
+
 	It("reports an apply failure as a reply and keeps serving", func() {
 		blocked := filepath.Join(GinkgoT().TempDir(), "blocked")
 		Expect(os.Mkdir(blocked, 0o755)).To(Succeed())

@@ -8,6 +8,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v4"
+
+	"github.com/willoma/keepakonf/internal/directive"
 )
 
 var _ = Describe("Resolving file payloads, modes and defaults", func() {
@@ -34,6 +36,20 @@ var _ = Describe("Resolving file payloads, modes and defaults", func() {
 				HaveField("Content", Equal([]byte("payload"))),
 				HaveField("Mode", HaveValue(Equal(fs.FileMode(0o600)))),
 			))
+		})
+
+		It("fills user and group from the resolver", func() {
+			group := primaryGroupName()
+
+			parsed, err := parseFileAt("", "path: /etc/x\ncontent: x\n", mapResolver{
+				"user":  scalarNode("root"),
+				"group": scalarNode(group),
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(parsed.Kind).To(HaveField("Target", Equal(directive.SystemTarget{
+				Path:  "/etc/x",
+				Owner: uidGIDOwner(0, uint32(os.Getegid())),
+			})))
 		})
 
 		It("keeps the directive's own key over the resolver", func() {

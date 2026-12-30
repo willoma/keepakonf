@@ -45,6 +45,71 @@ func resolveContent(ctx *runctx.Context, raw *yaml.Node, resolver Resolver) ([]b
 	return readSource(ctx, sourceNode.Value)
 }
 
+// resolveTargetArgs resolves the ownership-affecting arguments — `user:`
+// and `group:` — through the default-argument cascade.
+func resolveTargetArgs(raw *yaml.Node, resolver Resolver) (targetArgs, error) {
+	userName, hasUser, err := resolveUser(raw, resolver)
+	if err != nil {
+		return targetArgs{}, err
+	}
+
+	group, hasGroup, err := resolveGroup(raw, resolver)
+	if err != nil {
+		return targetArgs{}, err
+	}
+
+	return targetArgs{
+		userName: userName,
+		group:    group,
+		hasUser:  hasUser,
+		hasGroup: hasGroup,
+	}, nil
+}
+
+// resolveUser resolves a `user:` argument — a nonempty string naming a
+// local account. Lookup happens during target resolution, after `~user`
+// agreement is validated.
+func resolveUser(raw *yaml.Node, resolver Resolver) (name string, found bool, err error) {
+	node := resolveArg(raw, resolver, "user")
+	if node == nil {
+		return "", false, nil
+	}
+
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!str" {
+		return "", false, errUserString
+	}
+
+	if node.Value == "" {
+		return "", false, errUserEmpty
+	}
+
+	return node.Value, true, nil
+}
+
+// resolveGroup resolves a `group:` argument — a nonempty string naming a
+// local group — to its gid.
+func resolveGroup(raw *yaml.Node, resolver Resolver) (gid uint32, found bool, err error) {
+	node := resolveArg(raw, resolver, "group")
+	if node == nil {
+		return 0, false, nil
+	}
+
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!str" {
+		return 0, false, errGroupString
+	}
+
+	if node.Value == "" {
+		return 0, false, errGroupEmpty
+	}
+
+	gid, err = lookupGroup(node.Value)
+	if err != nil {
+		return 0, false, err
+	}
+
+	return gid, true, nil
+}
+
 // parseMode parses a `mode:` argument — a string of octal digits,
 // 0o777 at most.
 func parseMode(node *yaml.Node) (*fs.FileMode, error) {

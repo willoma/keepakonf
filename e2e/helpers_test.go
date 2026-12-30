@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -181,4 +182,17 @@ func sudoOnlyDir() string {
 	GinkgoHelper()
 
 	return fakeFrontendDir("sudo")
+}
+
+// ownerIDs returns path's numeric owner ids.
+func ownerIDs(path string) (uid, gid uint32) {
+	GinkgoHelper()
+
+	info, err := os.Stat(path)
+	Expect(err).NotTo(HaveOccurred())
+
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	Expect(ok).To(BeTrue())
+
+	return stat.Uid, stat.Gid
 }
