@@ -20,9 +20,11 @@ ifneq ($(filter build bin/$(BINARY_NAME),$(or $(MAKECMDGOALS),build)),)
 GO_SOURCES := $(addsuffix /*.go,$(filter $(CURDIR)%,$(shell $(GO) list -deps -f '{{.Dir}}' ./cmd/keepakonf)))
 endif
 
+# Pure Go build: static binary, and os/user parses /etc/passwd and
+# /etc/group directly instead of calling libc/NSS.
 bin/$(BINARY_NAME): $(GO_SOURCES) go.mod go.sum
 	@mkdir -p $(dir $@)
-	$(GO) build $(LDFLAGS) -o $@ ./cmd/keepakonf
+	CGO_ENABLED=0 $(GO) build $(LDFLAGS) -o $@ ./cmd/keepakonf
 
 ## test: Run all suites (scope with PKG=./path/...)
 test:

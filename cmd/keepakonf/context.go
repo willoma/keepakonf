@@ -14,7 +14,11 @@ func newContextCommand() *cobra.Command {
 		Short: "Print the injected context vars and exit",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := runctx.New(cmd.Context())
+			ctx, err := runctx.New(cmd.Context(), false)
+			if err != nil {
+				//nolint:wrapcheck // ErrNoTargetHome is a sentinel with full context
+				return err
+			}
 
 			var missing []string
 
@@ -28,11 +32,7 @@ func newContextCommand() *cobra.Command {
 				cmd.Printf("%s: %s\n", name, value)
 			}
 
-			if ctx.Confdir == "" {
-				missing = append(missing, "confdir")
-			} else {
-				cmd.Printf("confdir: %s\n", ctx.Confdir)
-			}
+			cmd.Printf("confdir: %s\n", ctx.Confdir)
 
 			if len(missing) > 0 {
 				cmd.Printf("# undetermined: %s\n", strings.Join(missing, ", "))

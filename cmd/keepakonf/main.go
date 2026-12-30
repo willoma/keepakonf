@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/willoma/keepakonf/internal/elevate"
+	"github.com/willoma/keepakonf/internal/elevate/server"
 )
 
 // Process exit codes.
@@ -41,7 +42,7 @@ func main() {
 func run(ctx context.Context, argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// The system helper's re-exec flag — internal, never in help (ADR-0002).
 	if len(argv) > 0 && argv[0] == elevate.HelperArg {
-		return elevate.Serve(ctx, stdin, stdout, stderr)
+		return server.Serve(ctx, stdin, stdout, stderr)
 	}
 
 	root := newRootCommand()

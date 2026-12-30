@@ -4,76 +4,45 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
 
-// Check checks every directive in every group — errors never abort the
-// survey. `when`-conditioned groups and directives are skipped without
-// being checked: the group's `when` and each directive's `when` conjoin.
-func Check(ctx *runctx.Context, groups []*config.Group, env directive.Env) []GroupOutcome {
-	outcomes := make([]GroupOutcome, 0, len(groups))
+// Check checks every directive in the run — errors never abort the
+// survey. Skipped directives are recorded as skipped without being
+// checked.
+func Check(ctx *runctx.Context, run *Run) {
+	for groupIndex := range run.Groups {
+		group := &run.Groups[groupIndex]
 
-	for _, group := range groups {
-		outcomes = append(outcomes, GroupOutcome{
-			Name:     group.Name,
-			Outcomes: checkGroup(ctx, group, env),
-		})
+		for itemIndex := range group.Directives {
+			item := &group.Directives[itemIndex]
+
+			if item.Skipped {
+				item.Verdict = directive.Skipped{}
+			} else {
+				item.Verdict = item.Directive.Check(ctx)
+			}
+		}
 	}
-
-	return outcomes
-}
-
-// checkGroup checks one group's directives in declared order.
-func checkGroup(ctx *runctx.Context, group *config.Group, env directive.Env) []DirectiveOutcome {
-	groupActive := group.When.Matches(ctx)
-	outcomes := make([]DirectiveOutcome, 0, len(group.Directives))
-
-	for _, item := range group.Directives {
-		outcomes = append(outcomes, checkDirective(ctx, item, groupActive, env))
-	}
-
-	return outcomes
-}
-
-// checkDirective checks one directive unless its own or its group's
-// `when` condition excludes it — a skipped directive is never checked.
-func checkDirective(
-	ctx *runctx.Context,
-	item *directive.Directive,
-	groupActive bool,
-	env directive.Env,
-) DirectiveOutcome {
-	outcome := DirectiveOutcome{Label: item.Describe(env)}
-
-	if !groupActive || !item.When.Matches(ctx) {
-		outcome.Verdict = directive.Skipped{}
-
-		return outcome
-	}
-
-	outcome.Verdict = item.Check(env)
-
-	return outcome
 }
 
 // PrintReport prints the drift report: directives grouped by group in
 // run order and filtered by verbosity — Normal hides conforming and
 // skipped directives and conforming groups, Verbose lists everything
 // plus content diffs, Quiet prints errors only.
-func PrintReport(w io.Writer, outcomes []GroupOutcome, verbosity Verbosity) {
-	for _, group := range outcomes {
-		group.writeReport(w, verbosity)
+func PrintReport(w io.Writer, run *Run) {
+	for index := range run.Groups {
+		run.Groups[index].writeReport(w, run.Verbosity)
 	}
 }
 
-// writeReport prints a group's shown outcomes under its header.
-func (group GroupOutcome) writeReport(w io.Writer, verbosity Verbosity) {
+// writeReport prints a group's shown directives under its header.
+func (group GroupState) writeReport(w io.Writer, verbosity Verbosity) {
 	header := false
 
-	for _, outcome := range group.Outcomes {
-		if !show(outcome.Verdict, verbosity) {
+	for _, item := range group.Directives {
+		if !show(item.Verdict, verbosity) {
 			continue
 		}
 
@@ -84,10 +53,10 @@ func (group GroupOutcome) writeReport(w io.Writer, verbosity Verbosity) {
 		}
 
 		//nolint:errcheck // best-effort report output — nothing left to do if it fails
-		_, _ = fmt.Fprintln(w, "  "+outcomeLine(outcome))
+		_, _ = fmt.Fprintln(w, "  "+outcomeLine(item))
 
 		if verbosity == Verbose {
-			printDetail(w, outcome)
+			printDetail(w, item)
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
@@ -21,19 +22,21 @@ type probeKind struct {
 	applies int
 }
 
-func (kind *probeKind) Check(directive.Env) directive.Verdict {
+func (kind *probeKind) Check(*runctx.Context) directive.Verdict {
 	kind.checks++
 
 	return directive.Conforms{}
 }
 
-func (kind *probeKind) Apply(directive.Env) error {
+func (kind *probeKind) Apply(*runctx.Context) error {
 	kind.applies++
 
 	return nil
 }
 
-func (kind *probeKind) Describe(directive.Env) string { return kind.label }
+func (kind *probeKind) Describe(*runctx.Context) string { return kind.label }
+
+func (kind *probeKind) Needs(*runctx.Context) elevate.Needs { return elevate.Needs{} }
 
 // cond parses a `when` condition from its YAML text.
 func cond(text string) *when.Cond {
@@ -55,7 +58,7 @@ func cond(text string) *when.Cond {
 }
 
 var _ = Describe("Checking conditional directives", func() {
-	ctx := runctx.WithVars(context.Background(), "", map[string]string{"hostname": "desk"})
+	ctx := runctx.WithVars(context.Background(), "", "", map[string]string{"hostname": "desk"})
 
 	It("skips every directive of a non-matching group", func() {
 		probe := &probeKind{label: "a"}
@@ -65,14 +68,14 @@ var _ = Describe("Checking conditional directives", func() {
 			Directives: []*directive.Directive{{Kind: probe}},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
+		run := runFor(ctx, groups)
 
-		Expect(outcomes[0].Outcomes).To(ConsistOf(And(
+		Expect(run.Groups[0].Directives).To(ConsistOf(And(
 			HaveField("Label", Equal("a")),
 			HaveField("Verdict", Equal(directive.Skipped{})),
 		)))
 		Expect(probe.checks).To(BeZero())
-		Expect(engine.AllConform(outcomes)).To(BeTrue())
+		Expect(engine.AllConform(run)).To(BeTrue())
 	})
 
 	It("skips only the non-matching directives", func() {
@@ -86,13 +89,13 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
+		run := runFor(ctx, groups)
 
-		Expect(outcomes[0].Outcomes[0]).To(And(
+		Expect(run.Groups[0].Directives[0]).To(And(
 			HaveField("Label", Equal("s")),
 			HaveField("Verdict", Equal(directive.Skipped{})),
 		))
-		Expect(outcomes[0].Outcomes[1]).To(HaveField("Verdict", Equal(directive.Conforms{})))
+		Expect(run.Groups[0].Directives[1]).To(HaveField("Verdict", Equal(directive.Conforms{})))
 		Expect(skipped.checks).To(BeZero())
 		Expect(checked.checks).To(Equal(1))
 	})
@@ -107,9 +110,9 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
+		run := runFor(ctx, groups)
 
-		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Skipped{}))
+		Expect(run.Groups[0].Directives[0].Verdict).To(Equal(directive.Skipped{}))
 		Expect(probe.checks).To(BeZero())
 	})
 
@@ -122,8 +125,8 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		outcomes := engine.Check(ctx, groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(probe.applies).To(BeZero())
 	})

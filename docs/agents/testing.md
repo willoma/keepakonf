@@ -13,10 +13,10 @@ Helpers own mechanical expectations via `GinkgoHelper()`; the spec asserts
 only what varies.
 
 - `runKeepakonfWithExitCode(code, setup, args...)` (e2e) runs the binary
-  isolated in a fresh temp root — `XDG_CONFIG_HOME` and `HOME` both point at
-  `<root>` — after `setup(root)` prepares it (`<root>/keepakonf` is the
-  config dir); it asserts the exit code and returns the finished session for
-  output assertions.
+  isolated in a fresh temp root — `XDG_CONFIG_HOME`, `HOME` and
+  `KEEPAKONF_HOME` all point at `<root>` — after `setup(root)` prepares it
+  (`<root>/keepakonf` is the config dir); it asserts the exit code and
+  returns the finished session for output assertions.
 - `loadOK(dir)` runs `config.LoadFrom` expecting success and returns the
   config plus collected warnings.
 - `beLoadError(path, wants...)` matches a load failure as `*config.Error`
@@ -28,8 +28,10 @@ only what varies.
 - `*config.Error` — config loading failure; assert `HaveField("Path", …)`
   and the wrapped cause rather than message text where possible.
 - `*pflag.NotExistError` — unknown flag; assert `GetSpecifiedName()`.
-- `config.ErrNoConfigDir` — sentinel when neither `XDG_CONFIG_HOME` nor
-  `HOME` is set; assert with `MatchError(config.ErrNoConfigDir)`.
+- `config.ErrNoConfigDir` — sentinel when the config directory cannot be
+  resolved; assert with `MatchError(config.ErrNoConfigDir)`.
+- `runctx.ErrNoTargetHome` — sentinel when the effective account has no
+  home directory; assert with `MatchError(runctx.ErrNoTargetHome)`.
 
 Keep message substrings only for untyped errors or across the process
 boundary (stderr).

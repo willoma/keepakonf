@@ -12,7 +12,7 @@ import (
 var _ = Describe("Carrying cancellation in the run context", func() {
 	It("forwards cancellation from the base context", func() {
 		base, cancel := context.WithCancel(context.Background())
-		ctx := runctx.NewFrom(base, "/cfg", "missing", "also-missing")
+		ctx := runctx.NewFrom(base, "", "/cfg", "missing", "also-missing")
 
 		Expect(ctx.Err()).NotTo(HaveOccurred())
 
@@ -26,7 +26,7 @@ var _ = Describe("Carrying cancellation in the run context", func() {
 		type key struct{}
 
 		base := context.WithValue(context.Background(), key{}, "v")
-		ctx := runctx.NewFrom(base, "/cfg", "missing", "also-missing")
+		ctx := runctx.NewFrom(base, "", "/cfg", "missing", "also-missing")
 
 		Expect(ctx.Value(key{})).To(Equal("v"))
 	})

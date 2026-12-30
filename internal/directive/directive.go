@@ -8,25 +8,22 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/when"
 )
 
 type (
-	// Env is the context a directive's kind needs to check or apply it.
-	// Fields grow with the tickets that need them.
-	Env struct {
-		// Home is the target user's home directory.
-		Home string
-	}
-
 	// Kind is a directive's type-specific payload.
 	Kind interface {
-		Check(env Env) Verdict
-		Apply(env Env) error
+		Check(ctx *runctx.Context) Verdict
+		Apply(ctx *runctx.Context) error
 		// Describe returns the one-line identity for reports — what the
 		// directive manages.
-		Describe(env Env) string
+		Describe(ctx *runctx.Context) string
+		// Needs reports whether the directive needs elevation for its
+		// check or apply.
+		Needs(ctx *runctx.Context) elevate.Needs
 	}
 
 	// Envelope is the directive envelope — inlined into each kind's

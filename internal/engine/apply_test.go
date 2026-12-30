@@ -8,7 +8,9 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
+	"github.com/willoma/keepakonf/internal/runctx"
 )
 
 // scriptedKind is a directive kind whose Check verdicts follow a script,
@@ -22,14 +24,14 @@ type scriptedKind struct {
 	log      *[]string
 }
 
-func (kind *scriptedKind) Check(directive.Env) directive.Verdict {
+func (kind *scriptedKind) Check(*runctx.Context) directive.Verdict {
 	index := min(kind.checks, len(kind.verdicts)-1)
 	kind.checks++
 
 	return kind.verdicts[index]
 }
 
-func (kind *scriptedKind) Apply(directive.Env) error {
+func (kind *scriptedKind) Apply(*runctx.Context) error {
 	kind.applies++
 
 	if kind.log != nil {
@@ -39,7 +41,9 @@ func (kind *scriptedKind) Apply(directive.Env) error {
 	return kind.applyErr
 }
 
-func (kind *scriptedKind) Describe(directive.Env) string { return kind.label }
+func (kind *scriptedKind) Describe(*runctx.Context) string { return kind.label }
+
+func (kind *scriptedKind) Needs(*runctx.Context) elevate.Needs { return elevate.Needs{} }
 
 // scriptedGroup builds a group of scripted directives in order.
 func scriptedGroup(name string, kinds ...*scriptedKind) *config.Group {
@@ -77,13 +81,14 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", first, second, third)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(log).To(Equal([]string{"a", "b"}))
-		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Conforms{}))
-		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(directive.Conforms{}))
-		Expect(outcomes[0].Outcomes[2].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[0].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[1].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[2].Verdict).To(Equal(directive.Conforms{}))
 	})
 
 	It("blocks a group untouched when a directive check failed", func() {
@@ -100,12 +105,13 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(log).To(BeEmpty())
 		Expect(drifted.applies).To(BeZero())
-		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(drift("missing")))
+		Expect(run.Groups[0].Directives[1].Verdict).To(Equal(drift("missing")))
 	})
 
 	It("aborts the rest of the group on an apply failure, still applying sibling groups", func() {
@@ -132,12 +138,13 @@ var _ = Describe("Applying drifted directives", func() {
 			scriptedGroup("s", sibling),
 		}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(log).To(Equal([]string{"a", "c"}))
-		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Failed{Message: "permission denied"}))
-		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(drift("missing")))
-		Expect(outcomes[1].Outcomes[0].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[0].Verdict).To(Equal(directive.Failed{Message: "permission denied"}))
+		Expect(run.Groups[0].Directives[1].Verdict).To(Equal(drift("missing")))
+		Expect(run.Groups[1].Directives[0].Verdict).To(Equal(directive.Conforms{}))
 	})
 })

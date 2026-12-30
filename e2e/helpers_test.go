@@ -15,10 +15,10 @@ import (
 )
 
 // runKeepakonfWithExitCode runs the binary isolated in a fresh root — a
-// temp dir as XDG_CONFIG_HOME and HOME — and asserts it exits with
-// code. setup, when non-nil, prepares the root before the run: the
-// config directory is <root>/keepakonf, the home root is <root> itself.
-// The returned session is finished — assert its output.
+// temp dir as XDG_CONFIG_HOME, HOME and KEEPAKONF_HOME — and asserts it
+// exits with code. setup, when non-nil, prepares the root before the
+// run: the config directory is <root>/keepakonf, the home root is <root>
+// itself. The returned session is finished — assert its output.
 func runKeepakonfWithExitCode(code int, setup func(root string), args ...string) *gexec.Session {
 	GinkgoHelper()
 
@@ -30,8 +30,8 @@ func runKeepakonfWithExitCode(code int, setup func(root string), args ...string)
 	return runKeepakonfIn(root, code, args...)
 }
 
-// runKeepakonfIn runs the binary with root as both XDG_CONFIG_HOME and
-// HOME and asserts it exits with code.
+// runKeepakonfIn runs the binary with root as XDG_CONFIG_HOME, HOME and
+// KEEPAKONF_HOME and asserts it exits with code.
 func runKeepakonfIn(root string, code int, args ...string) *gexec.Session {
 	GinkgoHelper()
 
@@ -40,6 +40,7 @@ func runKeepakonfIn(root string, code int, args ...string) *gexec.Session {
 	// restored after the spec.
 	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
 	GinkgoT().Setenv("HOME", root)
+	GinkgoT().Setenv("KEEPAKONF_HOME", root)
 
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = os.Environ()
@@ -63,6 +64,7 @@ func runKeepakonfOnTTY(root string, code int, input string, args ...string) *gex
 
 	GinkgoT().Setenv("XDG_CONFIG_HOME", root)
 	GinkgoT().Setenv("HOME", root)
+	GinkgoT().Setenv("KEEPAKONF_HOME", root)
 
 	parts := make([]string, 0, len(args)+1)
 	parts = append(parts, shellQuote(binPath))
@@ -148,31 +150,35 @@ func fileGroup(path, content string) string {
 	return "- type: file\n  path: " + path + "\n  content: " + content
 }
 
-// A fake `sudo` — logs its argv, skips its own leading flags, execs the
-// rest. The helper ends up running unprivileged but through the real
-// protocol; %s becomes the argv log's path.
-//
-//nolint:unused // scaffolding for #82 via sudoOnlyDir
-const fakeSudoScript = `#!/bin/sh
+// A fake elevation front-end — logs its argv, skips its own leading
+// flags, execs the rest. The helper ends up running unprivileged but
+// through the real protocol; %s becomes the argv log's path.
+const fakeFrontendScript = `#!/bin/sh
 printf '%%s\n' "$@" >> "%s"
 while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
 exec "$@"
 `
 
-// sudoOnlyDir returns a tempdir usable as PATH holding only the fake
-// sudo; argv.log inside records invocations. Scaffolding for the
-// system-scope elevation ticket (#82), unused until it lands.
-//
-//nolint:unused // scaffolding for #82
-func sudoOnlyDir() string {
+// fakeFrontendDir returns a tempdir usable as PATH holding only a fake
+// front-end named tool; argv.log inside records invocations.
+func fakeFrontendDir(tool string) string {
 	GinkgoHelper()
 
 	dir := GinkgoT().TempDir()
 	log := filepath.Join(dir, "argv.log")
-	sudo := filepath.Join(dir, "sudo")
-	Expect(os.WriteFile(sudo, []byte(fmt.Sprintf(fakeSudoScript, log)), 0o600)).To(Succeed())
-
-	Expect(os.Chmod(sudo, 0o755)).To(Succeed())
+	Expect(os.WriteFile(
+		filepath.Join(dir, tool),
+		[]byte(fmt.Sprintf(fakeFrontendScript, log)),
+		0o755,
+	)).To(Succeed())
 
 	return dir
+}
+
+// sudoOnlyDir returns a tempdir usable as PATH holding only the fake
+// sudo; argv.log inside records invocations.
+func sudoOnlyDir() string {
+	GinkgoHelper()
+
+	return fakeFrontendDir("sudo")
 }

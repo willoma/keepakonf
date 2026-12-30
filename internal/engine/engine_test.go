@@ -11,6 +11,7 @@ import (
 
 	"github.com/willoma/keepakonf/internal/config"
 	"github.com/willoma/keepakonf/internal/directive"
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
@@ -19,18 +20,30 @@ import (
 func testRunCtx() *runctx.Context {
 	GinkgoHelper()
 
-	return runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+	return runctx.NewFrom(context.Background(), "", "", "missing", "also-missing")
 }
 
 // stubKind is a directive kind returning a fixed label and verdict.
 type stubKind struct {
 	label   string
 	verdict directive.Verdict
+	needs   elevate.Needs
 }
 
-func (kind stubKind) Check(directive.Env) directive.Verdict { return kind.verdict }
-func (stubKind) Apply(directive.Env) error                  { return nil }
-func (kind stubKind) Describe(directive.Env) string         { return kind.label }
+func (kind stubKind) Check(*runctx.Context) directive.Verdict { return kind.verdict }
+func (stubKind) Apply(*runctx.Context) error                  { return nil }
+func (kind stubKind) Describe(*runctx.Context) string         { return kind.label }
+func (kind stubKind) Needs(*runctx.Context) elevate.Needs     { return kind.needs }
+
+// runFor builds the run and checks it.
+func runFor(ctx *runctx.Context, groups []*config.Group) *engine.Run {
+	GinkgoHelper()
+
+	run := engine.BuildRun(ctx, groups, engine.Normal)
+	engine.Check(ctx, run)
+
+	return run
+}
 
 // stubDirective builds a directive whose kind returns verdict.
 func stubDirective(label string, verdict directive.Verdict) *directive.Directive {
@@ -49,15 +62,24 @@ var _ = Describe("Checking groups", func() {
 			}},
 		}
 
-		Expect(engine.Check(testRunCtx(), groups, directive.Env{})).To(Equal([]engine.GroupOutcome{
-			{Name: "first", Outcomes: []engine.DirectiveOutcome{
-				{Label: "a", Verdict: directive.Conforms{}},
-				{Label: "b", Verdict: directive.Drifted{Summary: "missing"}},
-			}},
-			{Name: "second", Outcomes: []engine.DirectiveOutcome{
-				{Label: "c", Verdict: directive.Failed{Message: "boom"}},
-			}},
-		}))
+		run := runFor(testRunCtx(), groups)
+
+		Expect(run.Groups).To(HaveLen(2))
+		Expect(run.Groups[0].Name).To(Equal("first"))
+		Expect(run.Groups[0].Directives).To(HaveLen(2))
+		Expect(run.Groups[0].Directives[0]).To(And(
+			HaveField("Label", Equal("a")),
+			HaveField("Verdict", Equal(directive.Conforms{})),
+		))
+		Expect(run.Groups[0].Directives[1]).To(And(
+			HaveField("Label", Equal("b")),
+			HaveField("Verdict", Equal(directive.Drifted{Summary: "missing"})),
+		))
+		Expect(run.Groups[1].Name).To(Equal("second"))
+		Expect(run.Groups[1].Directives).To(ConsistOf(And(
+			HaveField("Label", Equal("c")),
+			HaveField("Verdict", Equal(directive.Failed{Message: "boom"})),
+		)))
 	})
 
 	It("checks a real file directive against home", func() {
@@ -78,14 +100,16 @@ var _ = Describe("Checking groups", func() {
 			},
 		}}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{Home: home})
-		Expect(outcomes).To(HaveLen(1))
-		Expect(outcomes[0].Outcomes).To(HaveLen(2))
-		Expect(outcomes[0].Outcomes[0]).To(And(
+		ctx := runctx.NewFrom(context.Background(), home, "", "missing", "also-missing")
+		run := runFor(ctx, groups)
+
+		Expect(run.Groups).To(HaveLen(1))
+		Expect(run.Groups[0].Directives).To(HaveLen(2))
+		Expect(run.Groups[0].Directives[0]).To(And(
 			HaveField("Label", Equal(filepath.Join(home, ".ok"))),
 			HaveField("Verdict", Equal(directive.Conforms{})),
 		))
-		Expect(outcomes[0].Outcomes[1]).To(And(
+		Expect(run.Groups[0].Directives[1]).To(And(
 			HaveField("Label", Equal(filepath.Join(home, ".missing"))),
 			HaveField("Verdict", BeAssignableToTypeOf(directive.Drifted{})),
 		))
@@ -95,11 +119,11 @@ var _ = Describe("Checking groups", func() {
 var _ = Describe("Reporting conformance", func() {
 	DescribeTable("when checking AllConform",
 		func(verdict directive.Verdict, expected bool) {
-			outcomes := []engine.GroupOutcome{{
-				Name:     "g",
-				Outcomes: []engine.DirectiveOutcome{{Label: "x", Verdict: verdict}},
-			}}
-			Expect(engine.AllConform(outcomes)).To(Equal(expected))
+			run := &engine.Run{Groups: []engine.GroupState{{
+				Name:       "g",
+				Directives: []engine.DirectiveState{{Label: "x", Verdict: verdict}},
+			}}}
+			Expect(engine.AllConform(run)).To(Equal(expected))
 		},
 		Entry("counts Conforms", directive.Conforms{}, true),
 		Entry("counts Skipped", directive.Skipped{}, true),
@@ -108,25 +132,25 @@ var _ = Describe("Reporting conformance", func() {
 	)
 
 	It("conforms when there are no groups", func() {
-		Expect(engine.AllConform(nil)).To(BeTrue())
+		Expect(engine.AllConform(&engine.Run{})).To(BeTrue())
 	})
 })
 
 var _ = Describe("Printing the report", func() {
 	It("groups non-conforming directives under their group name in run order", func() {
-		outcomes := []engine.GroupOutcome{
-			{Name: "a", Outcomes: []engine.DirectiveOutcome{
+		run := &engine.Run{Verbosity: engine.Normal, Groups: []engine.GroupState{
+			{Name: "a", Directives: []engine.DirectiveState{
 				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 				{Label: "/home/.y", Verdict: directive.Failed{Message: "/home/.y is a directory"}},
 			}},
-			{Name: "b", Outcomes: []engine.DirectiveOutcome{
+			{Name: "b", Directives: []engine.DirectiveState{
 				{Label: "/home/.z", Verdict: directive.Drifted{Summary: "content differs"}},
 			}},
-		}
+		}}
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, outcomes, engine.Normal)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal(
 			"a:\n" +
@@ -138,36 +162,36 @@ var _ = Describe("Printing the report", func() {
 	})
 
 	It("hides conforming directives and groups", func() {
-		outcomes := []engine.GroupOutcome{
-			{Name: "hidden", Outcomes: []engine.DirectiveOutcome{
+		run := &engine.Run{Verbosity: engine.Normal, Groups: []engine.GroupState{
+			{Name: "hidden", Directives: []engine.DirectiveState{
 				{Label: "/home/.ok", Verdict: directive.Conforms{}},
 				{Label: "/home/.skipped", Verdict: directive.Skipped{}},
 			}},
-			{Name: "shown", Outcomes: []engine.DirectiveOutcome{
+			{Name: "shown", Directives: []engine.DirectiveState{
 				{Label: "/home/.ok", Verdict: directive.Conforms{}},
 				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 			}},
-		}
+		}}
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, outcomes, engine.Normal)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal("shown:\n  /home/.x: missing\n"))
 	})
 
 	It("lists conforming and skipped directives at verbose verbosity", func() {
-		outcomes := []engine.GroupOutcome{
-			{Name: "a", Outcomes: []engine.DirectiveOutcome{
+		run := &engine.Run{Verbosity: engine.Verbose, Groups: []engine.GroupState{
+			{Name: "a", Directives: []engine.DirectiveState{
 				{Label: "/home/.ok", Verdict: directive.Conforms{}},
 				{Label: "/home/.s", Verdict: directive.Skipped{}},
 				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 			}},
-		}
+		}}
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, outcomes, engine.Verbose)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal(
 			"a:\n" +
@@ -178,19 +202,19 @@ var _ = Describe("Printing the report", func() {
 	})
 
 	It("prints only failed directives at quiet verbosity", func() {
-		outcomes := []engine.GroupOutcome{
-			{Name: "a", Outcomes: []engine.DirectiveOutcome{
+		run := &engine.Run{Verbosity: engine.Quiet, Groups: []engine.GroupState{
+			{Name: "a", Directives: []engine.DirectiveState{
 				{Label: "/home/.x", Verdict: directive.Drifted{Summary: "missing"}},
 				{Label: "/home/.y", Verdict: directive.Failed{Message: "boom"}},
 			}},
-			{Name: "b", Outcomes: []engine.DirectiveOutcome{
+			{Name: "b", Directives: []engine.DirectiveState{
 				{Label: "/home/.z", Verdict: directive.Drifted{Summary: "content differs"}},
 			}},
-		}
+		}}
 
 		var report bytes.Buffer
 
-		engine.PrintReport(&report, outcomes, engine.Quiet)
+		engine.PrintReport(&report, run)
 
 		Expect(report.String()).To(Equal("a:\n  /home/.y: error: boom\n"))
 	})

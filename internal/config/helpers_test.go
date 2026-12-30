@@ -34,7 +34,7 @@ func write(dir, name, content string) {
 func load(dir string) (*config.Config, string, error) {
 	var warn bytes.Buffer
 
-	cfg, err := config.LoadFrom(runctx.NewFrom(context.Background(), dir, "missing", "also-missing"), &warn)
+	cfg, err := config.LoadFrom(runctx.NewFrom(context.Background(), "", dir, "missing", "also-missing"), &warn)
 
 	return cfg, warn.String(), err
 }

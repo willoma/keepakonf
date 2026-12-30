@@ -12,7 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/willoma/keepakonf/internal/config"
-	"github.com/willoma/keepakonf/internal/directive"
 	"github.com/willoma/keepakonf/internal/engine"
 	"github.com/willoma/keepakonf/internal/runctx"
 	"github.com/willoma/keepakonf/internal/version"
@@ -71,9 +70,11 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 	noApply, _ := cmd.Flags().GetBool("no-apply")
 	patterns, _ := cmd.Flags().GetStringArray("group")
 
-	verbosity := runVerbosity(cmd)
-
-	ctx := runctx.New(cmd.Context())
+	ctx, err := runctx.New(cmd.Context(), stdinIsTerminal(cmd.InOrStdin()))
+	if err != nil {
+		//nolint:wrapcheck // ErrNoTargetHome is a sentinel with full context
+		return err
+	}
 
 	cfg, err := config.LoadFrom(ctx, cmd.ErrOrStderr())
 	if err != nil {
@@ -87,36 +88,71 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	home, err := config.TargetHome()
-	if err != nil {
-		//nolint:wrapcheck // TargetHome errors are sentinels with full context
+	verbosity := runVerbosity(cmd)
+	run := engine.BuildRun(ctx, groups, verbosity)
+
+	if run.NeedsCheckElevation() {
+		ctx.System.Start(ctx)
+	}
+
+	defer ctx.System.Close()
+
+	engine.Check(ctx, run)
+
+	if err := ctx.Err(); err != nil {
+		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
 		return err
 	}
 
-	env := directive.Env{Home: home}
-	outcomes := engine.Check(ctx, groups, env)
-
-	if engine.AllConform(outcomes) {
-		reportConformance(cmd, outcomes, verbosity)
+	if engine.AllConform(run) {
+		reportConformance(cmd, run)
 
 		return nil
 	}
 
-	engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
+	engine.PrintReport(cmd.OutOrStdout(), run)
 
-	doApply := apply
-	if !doApply && !noApply && stdinIsTerminal(cmd.InOrStdin()) {
-		doApply = promptApply(cmd)
-	}
-
-	if !doApply {
+	if !shouldApply(cmd, apply, noApply) {
 		return errDrifted
 	}
 
-	engine.Apply(groups, env, outcomes)
-	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes, verbosity)
+	if run.NeedsApplyElevation() {
+		ctx.System.Start(ctx)
+	}
 
-	if engine.AllConform(outcomes) {
+	return applyDrift(cmd, ctx, run)
+}
+
+// shouldApply decides whether the run applies drift: --apply always does,
+// --no-apply or a non-TTY never does, and a TTY asks.
+func shouldApply(cmd *cobra.Command, apply, noApply bool) bool {
+	if apply {
+		return true
+	}
+
+	if noApply || !stdinIsTerminal(cmd.InOrStdin()) {
+		return false
+	}
+
+	return promptApply(cmd)
+}
+
+// applyDrift applies the run and reports the post-apply verdict.
+func applyDrift(
+	cmd *cobra.Command,
+	ctx *runctx.Context,
+	run *engine.Run,
+) error {
+	engine.Apply(ctx, run)
+
+	if err := ctx.Err(); err != nil {
+		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
+		return err
+	}
+
+	engine.PrintVerdicts(cmd.OutOrStdout(), run)
+
+	if engine.AllConform(run) {
 		return nil
 	}
 
@@ -141,14 +177,14 @@ func runVerbosity(cmd *cobra.Command) engine.Verbosity {
 // reportConformance prints an all-conform run: the verbose report lists
 // conforming directives, Normal prints the one-line summary and Quiet
 // prints nothing.
-func reportConformance(cmd *cobra.Command, outcomes []engine.GroupOutcome, verbosity engine.Verbosity) {
-	if verbosity == engine.Verbose {
-		engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
+func reportConformance(cmd *cobra.Command, run *engine.Run) {
+	if run.Verbosity == engine.Verbose {
+		engine.PrintReport(cmd.OutOrStdout(), run)
 
 		return
 	}
 
-	if verbosity != engine.Quiet {
+	if run.Verbosity != engine.Quiet {
 		cmd.Println("everything conforms")
 	}
 }

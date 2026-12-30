@@ -13,6 +13,11 @@ import (
 	"github.com/willoma/keepakonf/internal/runctx"
 )
 
+// testContext builds a run context targeting home with an idle System.
+func testContext(home string) *runctx.Context {
+	return runctx.NewFrom(context.Background(), home, "", "missing", "also-missing")
+}
+
 // parseDirective parses a directive from its YAML document.
 func parseDirective(y string) (*directive.Directive, error) {
 	GinkgoHelper()
@@ -38,7 +43,7 @@ func parseDirectiveWarnings(y string) (*directive.Directive, []string, error) {
 		node = doc.Content[0]
 	}
 
-	ctx := runctx.NewFrom(context.Background(), "", "missing", "also-missing")
+	ctx := runctx.NewFrom(context.Background(), "", "", "missing", "also-missing")
 
 	return directive.Parse(ctx, node, nil)
 }
@@ -113,7 +118,7 @@ var _ = Describe("Parsing a directive", func() {
 			home := GinkgoT().TempDir()
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Check(directive.Env{Home: home})).To(And(
+			Expect(parsed.Check(testContext(home))).To(And(
 				BeAssignableToTypeOf(directive.Drifted{}),
 				HaveField("Summary", Equal("missing")),
 			))
@@ -123,14 +128,14 @@ var _ = Describe("Parsing a directive", func() {
 			home := GinkgoT().TempDir()
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Describe(directive.Env{Home: home})).To(Equal(filepath.Join(home, "x")))
+			Expect(parsed.Describe(testContext(home))).To(Equal(filepath.Join(home, "x")))
 		})
 
 		It("delegates apply to the file kind", func() {
 			home := GinkgoT().TempDir()
 			parsed, err := parseFile("path: x\ncontent: y\n")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(parsed.Apply(directive.Env{Home: home})).To(Succeed())
+			Expect(parsed.Apply(testContext(home))).To(Succeed())
 			Expect(os.ReadFile(filepath.Join(home, "x"))).To(Equal([]byte("y")))
 		})
 	})

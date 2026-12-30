@@ -27,12 +27,13 @@ var _ = Describe("Printing post-apply verdicts", func() {
 			scriptedGroup("untouched", conforming),
 		}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		var report bytes.Buffer
 
-		engine.PrintVerdicts(&report, outcomes, engine.Normal)
+		engine.PrintVerdicts(&report, run)
 
 		Expect(report.String()).To(Equal("touched: converged\n"))
 	})
@@ -48,12 +49,13 @@ var _ = Describe("Printing post-apply verdicts", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		var report bytes.Buffer
 
-		engine.PrintVerdicts(&report, outcomes, engine.Normal)
+		engine.PrintVerdicts(&report, run)
 
 		Expect(report.String()).To(Equal(
 			"g: blocked: boom\n" +
@@ -74,12 +76,13 @@ var _ = Describe("Printing post-apply verdicts", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", failing, untouched)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		var report bytes.Buffer
 
-		engine.PrintVerdicts(&report, outcomes, engine.Normal)
+		engine.PrintVerdicts(&report, run)
 
 		Expect(report.String()).To(Equal(
 			"g: aborted: permission denied\n" +
@@ -95,12 +98,13 @@ var _ = Describe("Printing post-apply verdicts", func() {
 		}
 		groups := []*config.Group{scriptedGroup("g", still)}
 
-		outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-		engine.Apply(groups, directive.Env{}, outcomes)
+		ctx := testRunCtx()
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		var report bytes.Buffer
 
-		engine.PrintVerdicts(&report, outcomes, engine.Normal)
+		engine.PrintVerdicts(&report, run)
 
 		Expect(report.String()).To(Equal("g:\n  /home/.x: still missing\n"))
 	})
@@ -113,12 +117,14 @@ var _ = Describe("Printing post-apply verdicts", func() {
 			}
 			groups := []*config.Group{scriptedGroup("g", drifted)}
 
-			outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-			engine.Apply(groups, directive.Env{}, outcomes)
+			ctx := testRunCtx()
+			run := runFor(ctx, groups)
+			run.Verbosity = engine.Quiet
+			engine.Apply(ctx, run)
 
 			var report bytes.Buffer
 
-			engine.PrintVerdicts(&report, outcomes, engine.Quiet)
+			engine.PrintVerdicts(&report, run)
 
 			Expect(report.String()).To(BeEmpty())
 		})
@@ -141,12 +147,14 @@ var _ = Describe("Printing post-apply verdicts", func() {
 				scriptedGroup("converged", converging),
 			}
 
-			outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-			engine.Apply(groups, directive.Env{}, outcomes)
+			ctx := testRunCtx()
+			run := runFor(ctx, groups)
+			run.Verbosity = engine.Quiet
+			engine.Apply(ctx, run)
 
 			var report bytes.Buffer
 
-			engine.PrintVerdicts(&report, outcomes, engine.Quiet)
+			engine.PrintVerdicts(&report, run)
 
 			Expect(report.String()).To(Equal(
 				"halted: blocked: boom\n" +
@@ -170,12 +178,14 @@ var _ = Describe("Printing post-apply verdicts", func() {
 				scriptedGroup("untouched", conforming),
 			}
 
-			outcomes := engine.Check(testRunCtx(), groups, directive.Env{})
-			engine.Apply(groups, directive.Env{}, outcomes)
+			ctx := testRunCtx()
+			run := runFor(ctx, groups)
+			run.Verbosity = engine.Verbose
+			engine.Apply(ctx, run)
 
 			var report bytes.Buffer
 
-			engine.PrintVerdicts(&report, outcomes, engine.Verbose)
+			engine.PrintVerdicts(&report, run)
 
 			Expect(report.String()).To(Equal(
 				"touched: converged\n" +

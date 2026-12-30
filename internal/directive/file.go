@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/willoma/keepakonf/internal/elevate"
 	"github.com/willoma/keepakonf/internal/fsops"
 	"github.com/willoma/keepakonf/internal/runctx"
 )
@@ -38,8 +39,8 @@ type (
 		Rel string
 	}
 
-	// SystemTarget is an absolute path — system scope. Check and apply run
-	// locally until the elevation tickets route them through the helper.
+	// SystemTarget is an absolute path — system scope; check and apply run
+	// through the system helper.
 	SystemTarget struct {
 		// Path is the absolute managed path.
 		Path string
@@ -63,22 +64,55 @@ var (
 )
 
 // Check checks existence, byte-exact content and — when declared —
-// permissions at the managed path. System targets are checked locally
-// until the elevation tickets route them through the helper.
-func (file *File) Check(env Env) Verdict {
-	return verdictOf(fsops.CheckTarget(file.Target.abs(env.Home), file.Content, file.Mode))
+// permissions at the managed path. System targets go through ctx.System.
+func (file *File) Check(ctx *runctx.Context) Verdict {
+	if _, system := file.Target.(SystemTarget); system {
+		return verdictOf(ctx.System.Check(ctx, file.systemOp(ctx)))
+	}
+
+	return verdictOf(fsops.CheckTarget(file.Target.abs(ctx.Home), file.Content, file.Mode))
 }
 
 // Describe returns the one-line identity for reports — the absolute
 // managed path.
-func (file *File) Describe(env Env) string {
-	return file.Target.abs(env.Home)
+func (file *File) Describe(ctx *runctx.Context) string {
+	return file.Target.abs(ctx.Home)
 }
 
 // Apply atomically writes the managed file, creating missing parents.
-func (file *File) Apply(env Env) error {
+// System targets go through ctx.System.
+func (file *File) Apply(ctx *runctx.Context) error {
+	if _, system := file.Target.(SystemTarget); system {
+		//nolint:wrapcheck // elevate errors already carry their context
+		return ctx.System.Apply(ctx, file.systemOp(ctx), nil)
+	}
+
 	//nolint:wrapcheck // fsops errors already carry the target path
-	return fsops.ApplyTarget(file.Target.abs(env.Home), file.Content, file.Mode)
+	return fsops.ApplyTarget(file.Target.abs(ctx.Home), file.Content, file.Mode)
+}
+
+// Needs reports whether the file needs elevation: system targets need
+// root to apply, and to check when the target's read is restricted.
+func (file *File) Needs(_ *runctx.Context) elevate.Needs {
+	target, system := file.Target.(SystemTarget)
+	if !system {
+		return elevate.Needs{}
+	}
+
+	return elevate.Needs{
+		Check: elevate.ReadNeedsRoot(target.Path),
+		Apply: true,
+	}
+}
+
+// systemOp builds the full-copy operation a system target becomes.
+func (file *File) systemOp(ctx *runctx.Context) elevate.SysOp {
+	return elevate.SysOp{
+		Kind:    elevate.FullCopy,
+		Path:    file.Target.abs(ctx.Home),
+		Content: file.Content,
+		Mode:    file.Mode,
+	}
 }
 
 // verdictOf maps an fsops check result to the directive verdict.

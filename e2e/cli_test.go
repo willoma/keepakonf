@@ -41,7 +41,6 @@ var _ = Describe("In the CLI surface", func() {
 		Entry("reports 'not implemented' for sync with a URL", "sync", "https://example.com/cfg.git"),
 		Entry("reports 'not implemented' for passwordless", "passwordless"),
 		Entry("reports 'not implemented' for passwordless enable", "passwordless", "enable"),
-		Entry("reports 'not implemented' for the hidden helper flag", "--system-helper"),
 	)
 
 	Context("when the config is valid", func() {
