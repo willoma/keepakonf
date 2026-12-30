@@ -17,9 +17,9 @@ import (
 func verboseReport(live *string, expected string) string {
 	GinkgoHelper()
 
-	outcomes := []engine.GroupOutcome{{
+	run := &engine.Run{Groups: []engine.GroupState{{
 		Name: "g",
-		Outcomes: []engine.DirectiveOutcome{{
+		Directives: []engine.DirectiveState{{
 			Label: "/home/.x",
 			Verdict: directive.Drifted{
 				Summary:  "content differs",
@@ -27,11 +27,11 @@ func verboseReport(live *string, expected string) string {
 				Expected: &expected,
 			},
 		}},
-	}}
+	}}}
 
 	var report bytes.Buffer
 
-	engine.PrintReport(&report, outcomes, engine.Verbose)
+	engine.PrintReport(&report, run, engine.Verbose)
 
 	return report.String()
 }

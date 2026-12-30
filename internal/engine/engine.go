@@ -9,39 +9,8 @@ import (
 	"github.com/willoma/keepakonf/internal/directive"
 )
 
-type (
-	// Verbosity selects how much of the outcome report is printed.
-	Verbosity int
-
-	// DirectiveOutcome is one directive's checked outcome — position-aligned
-	// with its group's directives.
-	DirectiveOutcome struct {
-		// Label is the one-line identity of the directive — the managed
-		// path for `file`.
-		Label string
-		// Verdict is what the check found.
-		Verdict directive.Verdict
-		// mutated is true when apply changed the system — a re-check is
-		// due.
-		mutated bool
-	}
-
-	// GroupOutcome is a group's outcomes, in the config's run order.
-	GroupOutcome struct {
-		Name     string
-		Outcomes []DirectiveOutcome
-		// stopped is why apply didn't fully run this group, when it
-		// didn't.
-		stopped *halt
-	}
-
-	// halt explains why apply didn't fully run a group — a group is applied
-	// whole or not at all.
-	halt struct {
-		blocked bool
-		message string
-	}
-)
+// Verbosity selects how much of the outcome report is printed.
+type Verbosity int
 
 const (
 	// Normal hides conforming and skipped directives.
@@ -54,10 +23,10 @@ const (
 )
 
 // AllConform reports whether every directive in every group conforms.
-func AllConform(outcomes []GroupOutcome) bool {
-	for _, group := range outcomes {
-		for _, outcome := range group.Outcomes {
-			if !outcome.Verdict.Conforming() {
+func AllConform(run *Run) bool {
+	for _, group := range run.Groups {
+		for _, item := range group.Directives {
+			if !item.Verdict.Conforming() {
 				return false
 			}
 		}
@@ -83,8 +52,8 @@ func show(verdict directive.Verdict, verbosity Verbosity) bool {
 
 // printDetail prints the unified diff for drift that carries expected
 // content — the verbose report's detail lines.
-func printDetail(w io.Writer, outcome DirectiveOutcome) {
-	drift, ok := outcome.Verdict.(directive.Drifted)
+func printDetail(w io.Writer, item DirectiveState) {
+	drift, ok := item.Verdict.(directive.Drifted)
 	if !ok || drift.Expected == nil {
 		return
 	}
@@ -101,6 +70,6 @@ func printDetail(w io.Writer, outcome DirectiveOutcome) {
 }
 
 // outcomeLine renders one directive outcome's report line.
-func outcomeLine(outcome DirectiveOutcome) string {
-	return outcome.Label + ": " + outcome.Verdict.String()
+func outcomeLine(item DirectiveState) string {
+	return item.Label + ": " + item.Verdict.String()
 }

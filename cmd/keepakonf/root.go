@@ -90,35 +90,38 @@ func runCheckApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	plan := engine.BuildPlan(ctx, groups)
-	needsCheck := plan.NeedsCheckElevation()
+	run := engine.BuildRun(ctx, groups)
 
-	if needsCheck {
+	if run.NeedsCheckElevation() {
 		ctx.System.Start(ctx)
 	}
 
 	defer ctx.System.Close()
 
-	outcomes := engine.Check(ctx, plan)
+	engine.Check(ctx, run)
 
 	if err := ctx.Err(); err != nil {
 		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
 		return err
 	}
 
-	if engine.AllConform(outcomes) {
-		reportConformance(cmd, outcomes, verbosity)
+	if engine.AllConform(run) {
+		reportConformance(cmd, run, verbosity)
 
 		return nil
 	}
 
-	engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
+	engine.PrintReport(cmd.OutOrStdout(), run, verbosity)
 
 	if !shouldApply(cmd, apply, noApply) {
 		return errDrifted
 	}
 
-	return applyDrift(cmd, ctx, plan, outcomes, verbosity, needsCheck)
+	if run.NeedsApplyElevation() {
+		ctx.System.Start(ctx)
+	}
+
+	return applyDrift(cmd, ctx, run, verbosity)
 }
 
 // shouldApply decides whether the run applies drift: --apply always does,
@@ -135,30 +138,23 @@ func shouldApply(cmd *cobra.Command, apply, noApply bool) bool {
 	return promptApply(cmd)
 }
 
-// applyDrift elevates when needed, applies the plan and reports the
-// post-apply verdict.
+// applyDrift applies the run and reports the post-apply verdict.
 func applyDrift(
 	cmd *cobra.Command,
 	ctx *runctx.Context,
-	plan engine.Plan,
-	outcomes []engine.GroupOutcome,
+	run *engine.Run,
 	verbosity engine.Verbosity,
-	needsCheck bool,
 ) error {
-	if !needsCheck && plan.NeedsApplyElevation(outcomes) {
-		ctx.System.Start(ctx)
-	}
-
-	engine.Apply(ctx, plan, outcomes)
+	engine.Apply(ctx, run)
 
 	if err := ctx.Err(); err != nil {
 		//nolint:wrapcheck // cancellation propagates to main's context.Canceled check
 		return err
 	}
 
-	engine.PrintVerdicts(cmd.OutOrStdout(), outcomes, verbosity)
+	engine.PrintVerdicts(cmd.OutOrStdout(), run, verbosity)
 
-	if engine.AllConform(outcomes) {
+	if engine.AllConform(run) {
 		return nil
 	}
 
@@ -183,9 +179,9 @@ func runVerbosity(cmd *cobra.Command) engine.Verbosity {
 // reportConformance prints an all-conform run: the verbose report lists
 // conforming directives, Normal prints the one-line summary and Quiet
 // prints nothing.
-func reportConformance(cmd *cobra.Command, outcomes []engine.GroupOutcome, verbosity engine.Verbosity) {
+func reportConformance(cmd *cobra.Command, run *engine.Run, verbosity engine.Verbosity) {
 	if verbosity == engine.Verbose {
-		engine.PrintReport(cmd.OutOrStdout(), outcomes, verbosity)
+		engine.PrintReport(cmd.OutOrStdout(), run, verbosity)
 
 		return
 	}

@@ -82,13 +82,13 @@ var _ = Describe("Applying drifted directives", func() {
 		groups := []*config.Group{scriptedGroup("g", first, second, third)}
 
 		ctx := testRunCtx()
-		plan, outcomes := planFor(ctx, groups)
-		engine.Apply(ctx, plan, outcomes)
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(log).To(Equal([]string{"a", "b"}))
-		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Conforms{}))
-		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(directive.Conforms{}))
-		Expect(outcomes[0].Outcomes[2].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[0].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[1].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[2].Verdict).To(Equal(directive.Conforms{}))
 	})
 
 	It("blocks a group untouched when a directive check failed", func() {
@@ -106,12 +106,12 @@ var _ = Describe("Applying drifted directives", func() {
 		groups := []*config.Group{scriptedGroup("g", failed, drifted)}
 
 		ctx := testRunCtx()
-		plan, outcomes := planFor(ctx, groups)
-		engine.Apply(ctx, plan, outcomes)
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(log).To(BeEmpty())
 		Expect(drifted.applies).To(BeZero())
-		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(drift("missing")))
+		Expect(run.Groups[0].Directives[1].Verdict).To(Equal(drift("missing")))
 	})
 
 	It("aborts the rest of the group on an apply failure, still applying sibling groups", func() {
@@ -139,12 +139,12 @@ var _ = Describe("Applying drifted directives", func() {
 		}
 
 		ctx := testRunCtx()
-		plan, outcomes := planFor(ctx, groups)
-		engine.Apply(ctx, plan, outcomes)
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(log).To(Equal([]string{"a", "c"}))
-		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Failed{Message: "permission denied"}))
-		Expect(outcomes[0].Outcomes[1].Verdict).To(Equal(drift("missing")))
-		Expect(outcomes[1].Outcomes[0].Verdict).To(Equal(directive.Conforms{}))
+		Expect(run.Groups[0].Directives[0].Verdict).To(Equal(directive.Failed{Message: "permission denied"}))
+		Expect(run.Groups[0].Directives[1].Verdict).To(Equal(drift("missing")))
+		Expect(run.Groups[1].Directives[0].Verdict).To(Equal(directive.Conforms{}))
 	})
 })

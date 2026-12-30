@@ -68,14 +68,14 @@ var _ = Describe("Checking conditional directives", func() {
 			Directives: []*directive.Directive{{Kind: probe}},
 		}}
 
-		_, outcomes := planFor(ctx, groups)
+		run := runFor(ctx, groups)
 
-		Expect(outcomes[0].Outcomes).To(ConsistOf(And(
+		Expect(run.Groups[0].Directives).To(ConsistOf(And(
 			HaveField("Label", Equal("a")),
 			HaveField("Verdict", Equal(directive.Skipped{})),
 		)))
 		Expect(probe.checks).To(BeZero())
-		Expect(engine.AllConform(outcomes)).To(BeTrue())
+		Expect(engine.AllConform(run)).To(BeTrue())
 	})
 
 	It("skips only the non-matching directives", func() {
@@ -89,13 +89,13 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		_, outcomes := planFor(ctx, groups)
+		run := runFor(ctx, groups)
 
-		Expect(outcomes[0].Outcomes[0]).To(And(
+		Expect(run.Groups[0].Directives[0]).To(And(
 			HaveField("Label", Equal("s")),
 			HaveField("Verdict", Equal(directive.Skipped{})),
 		))
-		Expect(outcomes[0].Outcomes[1]).To(HaveField("Verdict", Equal(directive.Conforms{})))
+		Expect(run.Groups[0].Directives[1]).To(HaveField("Verdict", Equal(directive.Conforms{})))
 		Expect(skipped.checks).To(BeZero())
 		Expect(checked.checks).To(Equal(1))
 	})
@@ -110,9 +110,9 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		_, outcomes := planFor(ctx, groups)
+		run := runFor(ctx, groups)
 
-		Expect(outcomes[0].Outcomes[0].Verdict).To(Equal(directive.Skipped{}))
+		Expect(run.Groups[0].Directives[0].Verdict).To(Equal(directive.Skipped{}))
 		Expect(probe.checks).To(BeZero())
 	})
 
@@ -125,8 +125,8 @@ var _ = Describe("Checking conditional directives", func() {
 			},
 		}}
 
-		plan, outcomes := planFor(ctx, groups)
-		engine.Apply(ctx, plan, outcomes)
+		run := runFor(ctx, groups)
+		engine.Apply(ctx, run)
 
 		Expect(probe.applies).To(BeZero())
 	})

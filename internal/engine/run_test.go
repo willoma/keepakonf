@@ -55,12 +55,12 @@ var _ = Describe("Building the run plan", func() {
 			},
 		}
 
-		plan := engine.BuildPlan(ctx, groups)
+		run := engine.BuildRun(ctx, groups)
 
-		Expect(plan.Groups).To(Equal([]engine.GroupPlan{
+		Expect(run.Groups).To(Equal([]engine.GroupState{
 			{
 				Name: "off",
-				Directives: []engine.PlannedDirective{{
+				Directives: []engine.DirectiveState{{
 					Directive: skippedGroupDirective,
 					Label:     "sg",
 					Skipped:   true,
@@ -68,7 +68,7 @@ var _ = Describe("Building the run plan", func() {
 			},
 			{
 				Name: "on",
-				Directives: []engine.PlannedDirective{
+				Directives: []engine.DirectiveState{
 					{
 						Directive: active,
 						Label:     "a",
@@ -82,7 +82,7 @@ var _ = Describe("Building the run plan", func() {
 				},
 			},
 		}))
-		Expect(plan.NeedsCheckElevation()).To(BeFalse())
+		Expect(run.NeedsCheckElevation()).To(BeFalse())
 	})
 
 	It("reports check elevation only for live directives that need it", func() {
@@ -91,7 +91,7 @@ var _ = Describe("Building the run plan", func() {
 		)
 		skipped.When = cond("{hostname: other}")
 
-		plan := engine.BuildPlan(ctx, []*config.Group{{
+		run := engine.BuildRun(ctx, []*config.Group{{
 			Name: "g",
 			Directives: []*directive.Directive{
 				skipped,
@@ -99,7 +99,7 @@ var _ = Describe("Building the run plan", func() {
 			},
 		}})
 
-		Expect(plan.NeedsCheckElevation()).To(BeTrue())
+		Expect(run.NeedsCheckElevation()).To(BeTrue())
 	})
 
 	It("reports apply elevation for drifted directives in unblocked groups", func() {
@@ -111,9 +111,9 @@ var _ = Describe("Building the run plan", func() {
 			},
 		}}
 
-		plan, outcomes := planFor(ctx, groups)
+		run := runFor(ctx, groups)
 
-		Expect(plan.NeedsApplyElevation(outcomes)).To(BeTrue())
+		Expect(run.NeedsApplyElevation()).To(BeTrue())
 	})
 
 	It("ignores conforming directives for apply elevation", func() {
@@ -124,9 +124,9 @@ var _ = Describe("Building the run plan", func() {
 			},
 		}}
 
-		plan, outcomes := planFor(ctx, groups)
+		run := runFor(ctx, groups)
 
-		Expect(plan.NeedsApplyElevation(outcomes)).To(BeFalse())
+		Expect(run.NeedsApplyElevation()).To(BeFalse())
 	})
 
 	It("ignores blocked groups for apply elevation", func() {
@@ -138,8 +138,8 @@ var _ = Describe("Building the run plan", func() {
 			},
 		}}
 
-		plan, outcomes := planFor(ctx, groups)
+		run := runFor(ctx, groups)
 
-		Expect(plan.NeedsApplyElevation(outcomes)).To(BeFalse())
+		Expect(run.NeedsApplyElevation()).To(BeFalse())
 	})
 })
