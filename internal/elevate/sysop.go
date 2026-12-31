@@ -21,7 +21,14 @@ type (
 		Path    string
 		Content []byte
 		Mode    *fs.FileMode
+		Owner   *Owner
 	}
+
+	// Owner is what a root-mediated write chowns to — a nil uid or gid
+	// keeps the writer's corresponding id. It aliases the filesystem type
+	// so fsops stays a leaf package while the protocol keeps the
+	// elevate.Owner vocabulary.
+	Owner = fsops.Owner
 
 	// Needs reports whether a directive needs elevation for its check or
 	// apply.
@@ -33,7 +40,8 @@ type (
 
 const (
 	// FullCopy places verbatim content at an absolute path — optional
-	// mode; ownership is added with the targeting ticket.
+	// mode; Owner chowns the placed file and any directories the write
+	// creates.
 	FullCopy SysOpKind = "full_copy"
 )
 
@@ -88,7 +96,7 @@ func (operation SysOp) Apply(ctx context.Context, _ ProgressFunc) error {
 	switch operation.Kind {
 	case FullCopy:
 		//nolint:wrapcheck // fsops errors already carry the target path
-		return fsops.ApplyTarget(operation.Path, operation.Content, operation.Mode)
+		return fsops.ApplyTarget(operation.Path, operation.Content, operation.Mode, operation.Owner)
 	}
 
 	panic("elevate: unknown system operation kind " + string(operation.Kind))
