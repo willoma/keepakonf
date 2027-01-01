@@ -1,5 +1,7 @@
 # User scope follows the effective uid
 
+> Historical implementation note: the machine-daemon pivot in ADR-0004 supersedes this as the target architecture. This document remains only while the pre-pivot implementation exists and should be deleted when that implementation is removed.
+
 keepakonf manages the account it runs as: the effective user owns both the config directory it reads and every user-scope operation. `sudo keepakonf` therefore behaves identically to running keepakonf in a root session — root's config directory, root's user scope.
 
 ## Considered options
