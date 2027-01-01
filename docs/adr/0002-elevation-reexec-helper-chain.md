@@ -1,5 +1,7 @@
 # Elevation: re-exec helper chain
 
+> Historical implementation note: the machine-daemon pivot in ADR-0004 supersedes this as the target architecture. This document remains only while the pre-pivot implementation exists and should be deleted when that implementation is removed.
+
 A process cannot raise its own privileges, so system-scope work runs in a short-lived second copy of the binary: keepakonf probes `pkexec` → `sudo` → `doas` → `run0` and spawns a system helper through the first available elevation front-end. The helper is a thin executor — the unprivileged parent parses, checks, and plans, then streams serialized check/apply operations over stdio; the helper never sees the config source. The run first lists its checks, resolving `when` conditions and collecting per-directive elevation needs: a check needs root only when the target's read is actually restricted (package checks never do), and an apply needs root for system-scope work. Elevation starts before checking when a check needs it, and before apply only when a drifted, unblocked directive needs root to apply — so conforming runs and user-scope-only changes never prompt, and a run prompts at most once. This keeps the zero-install single-binary story true on every distro. The parent↔helper protocol is a full-duplex gob message stream over the helper's stdin/stdout: requests carry IDs, the helper emits progress updates and replies, and the parent sends Cancel to abort an in-flight operation.
 
 ## Considered options
